@@ -111,7 +111,6 @@ export function AppShell({
           <Link
             key={item.href}
             href={item.href}
-            prefetch={false}
             onClick={onNavigate}
             aria-current={isActive ? "page" : undefined}
             className={cn(
