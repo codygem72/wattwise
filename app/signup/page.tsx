@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Zap } from "lucide-react";
 import { AuthCard } from "@/components/auth/auth-card";
+import { ThemeToggle } from "@/components/theme/theme-provider";
 import { isClerkConfigured } from "@/lib/auth/clerk-config";
 import { getCurrentUser } from "@/lib/auth/session";
 
@@ -41,12 +42,15 @@ export default async function SignupPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[var(--background)] px-4 py-12">
+    <div className="relative flex min-h-screen flex-col items-center justify-center bg-[var(--background)] px-4 py-12">
+      <div className="absolute right-4 top-4 sm:right-6 sm:top-6">
+        <ThemeToggle />
+      </div>
       <Link
         href="/"
         className="mb-6 flex items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
       >
-        <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--ww-surface-elevated)] text-[var(--ww-accent)]">
+        <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border)] bg-[#08090B] text-[#CDF22B]">
           <Zap className="h-5 w-5" aria-hidden="true" />
         </span>
         <span className="text-xl font-semibold tracking-tight text-[var(--ww-text)]">

@@ -202,7 +202,7 @@ export function BillsWorkspace({
           />
           <Link
             href="/bills/upload"
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-4 text-sm font-medium text-[var(--ww-text)] hover:bg-[#1e2f4b] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-4 text-sm font-medium text-[var(--ww-text)] hover:bg-[var(--ww-surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
           >
             <Upload className="h-4 w-4" aria-hidden="true" />
             Upload bill

@@ -18,6 +18,7 @@ import {
   Zap,
 } from "lucide-react";
 import { SignOutButton } from "@/components/auth/sign-out-button";
+import { ThemeToggle } from "@/components/theme/theme-provider";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { NavItem } from "@/types";
@@ -116,7 +117,7 @@ export function AppShell({
             className={cn(
               "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-120 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
               isActive
-                ? "border border-[var(--border)] bg-[var(--ww-surface-elevated)] text-[var(--ww-accent)] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
+                ? "border border-[#08090B]/15 bg-[var(--primary)] font-semibold text-[var(--primary-foreground)] shadow-sm"
                 : "text-[var(--ww-text-muted)] hover:bg-[var(--ww-surface-elevated)] hover:text-[var(--ww-text)]",
             )}
           >
@@ -145,7 +146,7 @@ export function AppShell({
               href={userEmail ? "/dashboard" : "/"}
               className="flex items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--ww-surface-elevated)] text-[var(--ww-accent)]">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border)] bg-[#08090B] text-[#CDF22B]">
                 <Zap className="h-4 w-4" aria-hidden="true" />
               </span>
               <span className="text-base font-semibold tracking-tight text-[var(--ww-text)]">
@@ -182,7 +183,7 @@ export function AppShell({
               <div className="flex flex-col gap-2">
                 <Link
                   href="/login"
-                  className="inline-flex h-8 items-center justify-center rounded-md bg-[var(--primary)] px-3 text-xs font-medium text-[var(--primary-foreground)] hover:bg-[#ffd84d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                  className="inline-flex h-8 items-center justify-center rounded-md bg-[var(--primary)] px-3 text-xs font-semibold text-[var(--primary-foreground)] hover:bg-[var(--ww-lime-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 >
                   Sign in
                 </Link>
@@ -223,6 +224,7 @@ export function AppShell({
               </div>
             </div>
             <div className="flex items-center gap-2">
+              <ThemeToggle />
               {userEmail ? (
                 <SignOutButton
                   variant="outline"

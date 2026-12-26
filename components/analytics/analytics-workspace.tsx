@@ -341,7 +341,7 @@ export function AnalyticsWorkspace({
           action={
             <Link
               href="/bills"
-              className="inline-flex h-10 items-center justify-center rounded-lg bg-[var(--primary)] px-4 text-sm font-medium text-[var(--primary-foreground)] hover:bg-[#ffd84d]"
+              className="inline-flex h-10 items-center justify-center rounded-lg bg-[var(--primary)] px-4 text-sm font-medium text-[var(--primary-foreground)] hover:bg-[var(--ww-lime-hover)]"
             >
               Manage bills
             </Link>

@@ -132,7 +132,7 @@ export function ForecastWorkspace({
           action={
             <Link
               href="/bills"
-              className="inline-flex h-10 items-center justify-center rounded-lg bg-[var(--primary)] px-4 text-sm font-medium text-[var(--primary-foreground)] hover:bg-[#ffd84d]"
+              className="inline-flex h-10 items-center justify-center rounded-lg bg-[var(--primary)] px-4 text-sm font-medium text-[var(--primary-foreground)] hover:bg-[var(--ww-lime-hover)]"
             >
               Add verified bills ({forecast.verifiedBillCount}/
               {forecast.requiredBillCount})
@@ -200,7 +200,7 @@ export function ForecastWorkspace({
                 </div>
                 <Link
                   href="/tariffs"
-                  className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-3.5 text-sm font-medium text-[var(--ww-text)] hover:bg-[#1e2f4b]"
+                  className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-3.5 text-sm font-medium text-[var(--ww-text)] hover:bg-[var(--ww-surface-hover)]"
                 >
                   <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
                   Configure tariff

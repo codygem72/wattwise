@@ -10,15 +10,15 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-[var(--primary)] text-[var(--primary-foreground)] shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_2px_10px_rgba(255,201,0,0.22)] hover:bg-[#ffd84d] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_14px_rgba(255,201,0,0.3)]",
+          "bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_2px_10px_rgba(205,242,43,0.22)] hover:bg-[var(--ww-lime-hover)] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_4px_14px_rgba(205,242,43,0.34)]",
         secondary:
-          "bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_1px_3px_rgba(0,0,0,0.3)] hover:bg-[#222630]",
+          "bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] shadow-sm hover:bg-[var(--ww-surface-hover)]",
         ghost:
           "text-[var(--ww-text-muted)] hover:bg-[var(--ww-surface-elevated)] hover:text-[var(--ww-text)]",
         outline:
-          "border border-[var(--border)] bg-transparent text-[var(--ww-text)] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] hover:bg-[var(--ww-surface-elevated)]",
+          "border border-[var(--border)] bg-transparent text-[var(--ww-text)] hover:bg-[var(--ww-surface-elevated)]",
         destructive:
-          "bg-[var(--destructive)] text-[var(--destructive-foreground)] shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_2px_10px_rgba(239,68,68,0.22)] hover:bg-[#dc2626]",
+          "bg-[var(--destructive)] text-[var(--destructive-foreground)] shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_2px_10px_rgba(220,38,38,0.2)] hover:bg-[#dc2626]",
       },
       size: {
         default: "h-10 px-4 py-2",

@@ -1,6 +1,7 @@
 import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
+import { ThemeProvider } from "@/components/theme/theme-provider";
 import { ToastProvider } from "@/components/ui/toast";
 import { isClerkPublicConfigured } from "@/lib/auth/clerk-config";
 import "./globals.css";
@@ -27,9 +28,11 @@ export default function RootLayout({
 }>) {
   const clerkEnabled = isClerkPublicConfigured();
   const content = (
-    <html lang="en" className={`${inter.variable} dark`}>
+    <html lang="en" data-theme="light" className={`${inter.variable} light`} suppressHydrationWarning>
       <body className="min-h-screen bg-[var(--background)] font-sans text-[var(--foreground)] antialiased">
-        <ToastProvider>{children}</ToastProvider>
+        <ThemeProvider>
+          <ToastProvider>{children}</ToastProvider>
+        </ThemeProvider>
       </body>
     </html>
   );
@@ -45,33 +48,13 @@ export default function RootLayout({
       afterSignOutUrl="/login"
       appearance={{
         variables: {
-          colorPrimary: "#ffc900",
-          colorBackground: "#101216",
-          colorForeground: "#f5f3ef",
-          colorMutedForeground: "#a8a59e",
-          colorInput: "#08090B",
-          colorInputForeground: "#f5f3ef",
+          colorPrimary: "#CDF22B",
+          colorBackground: "#FAF8F3",
+          colorForeground: "#08090B",
+          colorMutedForeground: "#555760",
+          colorInput: "#FAF8F3",
+          colorInputForeground: "#08090B",
           borderRadius: "0.75rem",
-        },
-        elements: {
-          card: "bg-[#101216] border border-[#262932] shadow-2xl",
-          headerTitle: "text-[#f5f3ef]",
-          headerSubtitle: "text-[#a8a59e]",
-          socialButtonsBlockButton:
-            "bg-[#181B22] border border-[#262932] text-[#f5f3ef] hover:bg-[#222630] hover:border-[#ffc900]/50",
-          socialButtonsBlockButtonText: "text-[#f5f3ef] font-medium",
-          socialButtonsProviderIcon__google: "brightness-110",
-          dividerLine: "bg-[#262932]",
-          dividerText: "text-[#a8a59e]",
-          formFieldLabel: "text-[#f5f3ef]",
-          formFieldInput:
-            "bg-[#08090B] border-[#262932] text-[#f5f3ef] placeholder:text-[#78756e]",
-          formButtonPrimary:
-            "bg-[#ffc900] text-[#08090B] hover:bg-[#ffd84d] font-semibold",
-          footerActionText: "text-[#a8a59e]",
-          footerActionLink: "text-[#ffc900] hover:text-[#ffd84d]",
-          identityPreviewText: "text-[#f5f3ef]",
-          identityPreviewEditButton: "text-[#ffc900]",
         },
       }}
     >

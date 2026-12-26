@@ -431,7 +431,7 @@ export function AnomaliesWorkspace({
                       href={`/assistant?prompt=${encodeURIComponent(
                         `Explain the ${selectedAnomaly.severity} severity anomaly detected for ${selectedAnomaly.evidence.providerName} (${selectedAnomaly.evidence.billPeriodStart} to ${selectedAnomaly.evidence.billPeriodEnd}) where usage was ${selectedAnomaly.observed_value} kWh/day vs baseline ${selectedAnomaly.baseline_value} kWh/day.`,
                       )}`}
-                      className="inline-flex h-8 shrink-0 items-center justify-center rounded-md border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-3 text-xs font-medium text-[var(--ww-accent)] hover:bg-[#1e2f4b]"
+                      className="inline-flex h-8 shrink-0 items-center justify-center rounded-md border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-3 text-xs font-medium text-[var(--ww-accent)] hover:bg-[var(--ww-surface-hover)]"
                     >
                       Ask AI Assistant
                     </Link>

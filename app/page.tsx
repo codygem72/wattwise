@@ -56,7 +56,7 @@ export default async function HomePage() {
               {session.user ? (
                 <Link
                   href="/dashboard"
-                  className="inline-flex h-10 items-center justify-center rounded-lg bg-[var(--primary)] px-4 text-sm font-medium text-[var(--primary-foreground)] hover:bg-[#ffd84d]"
+                  className="inline-flex h-10 items-center justify-center rounded-lg bg-[var(--primary)] px-4 text-sm font-medium text-[var(--primary-foreground)] hover:bg-[var(--ww-lime-hover)]"
                 >
                   Open dashboard
                 </Link>
@@ -64,13 +64,13 @@ export default async function HomePage() {
                 <>
                   <Link
                     href="/login"
-                    className="inline-flex h-10 items-center justify-center rounded-lg bg-[var(--primary)] px-4 text-sm font-medium text-[var(--primary-foreground)] hover:bg-[#ffd84d]"
+                    className="inline-flex h-10 items-center justify-center rounded-lg bg-[var(--primary)] px-4 text-sm font-medium text-[var(--primary-foreground)] hover:bg-[var(--ww-lime-hover)]"
                   >
                     Sign in
                   </Link>
                   <Link
                     href="/signup"
-                    className="inline-flex h-10 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-4 text-sm font-medium text-[var(--ww-text)] hover:bg-[#1e2f4b]"
+                    className="inline-flex h-10 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-4 text-sm font-medium text-[var(--ww-text)] hover:bg-[var(--ww-surface-hover)]"
                   >
                     Create account
                   </Link>

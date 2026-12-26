@@ -10,13 +10,13 @@ const badgeVariants = cva(
         neutral:
           "border-[var(--border)] bg-[var(--ww-surface-elevated)] text-[var(--ww-text-muted)]",
         info:
-          "border-[var(--ww-accent)]/40 bg-[var(--ww-accent)]/10 text-[var(--ww-accent)]",
+          "border-[var(--border)] bg-[var(--ww-lime)]/25 text-[var(--ww-text)]",
         success:
-          "border-[var(--ww-success)]/40 bg-[var(--ww-success)]/10 text-[#4ade80]",
+          "border-[var(--ww-success)]/35 bg-[var(--ww-success)]/12 text-[var(--ww-success-text)]",
         warning:
-          "border-[var(--ww-warning)]/40 bg-[var(--ww-warning)]/10 text-[#fbbf24]",
+          "border-[var(--ww-warning)]/35 bg-[var(--ww-warning)]/12 text-[var(--ww-warning-text)]",
         critical:
-          "border-[var(--ww-critical)]/40 bg-[var(--ww-critical)]/10 text-[#f87171]",
+          "border-[var(--ww-critical)]/35 bg-[var(--ww-critical)]/12 text-[var(--ww-critical-text)]",
       },
     },
     defaultVariants: {

@@ -3,6 +3,7 @@ import { SignOutButton } from "@/components/auth/sign-out-button";
 import { ApiKeysManager } from "@/components/settings/api-keys-manager";
 import { ProfileSettingsForm } from "@/components/settings/profile-settings-form";
 import { ErrorState } from "@/components/shared/state-views";
+import { ThemeSelector } from "@/components/theme/theme-provider";
 import {
   Card,
   CardContent,
@@ -54,6 +55,18 @@ export default async function SettingsPage() {
       userEmail={user.email ?? null}
     >
       <div className="max-w-3xl space-y-6">
+        <Card>
+          <CardHeader>
+            <CardTitle>Appearance</CardTitle>
+            <CardDescription>
+              Switch between Soft Ivory (light) and Midnight Black (dark) mode.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ThemeSelector />
+          </CardContent>
+        </Card>
+
         <Card>
           <CardHeader>
             <CardTitle>Profile &amp; preferences</CardTitle>

@@ -1,0 +1,229 @@
+"use client";
+
+import * as React from "react";
+import { Moon, Sun } from "lucide-react";
+import { cn } from "@/lib/utils";
+
+export type WattWiseTheme = "light" | "dark";
+
+export const THEME_STORAGE_KEY = "wattwise-theme";
+
+interface ThemeContextValue {
+  theme: WattWiseTheme;
+  setTheme: (theme: WattWiseTheme) => void;
+  toggleTheme: () => void;
+}
+
+const ThemeContext = React.createContext<ThemeContextValue | null>(null);
+
+function applyThemeToDocument(theme: WattWiseTheme) {
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  root.dataset.theme = theme;
+  root.classList.toggle("dark", theme === "dark");
+  root.classList.toggle("light", theme === "light");
+}
+
+function readInitialTheme(): WattWiseTheme {
+  if (typeof window === "undefined") return "light";
+  try {
+    const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (stored === "dark" || stored === "light") return stored;
+  } catch {
+    // Ignore storage access errors
+  }
+  const fromDom = document.documentElement.dataset.theme;
+  if (fromDom === "dark" || fromDom === "light") return fromDom;
+  return "light";
+}
+
+const themeListeners = new Set<() => void>();
+
+function subscribeTheme(listener: () => void): () => void {
+  themeListeners.add(listener);
+  if (typeof window === "undefined") {
+    return () => {
+      themeListeners.delete(listener);
+    };
+  }
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === THEME_STORAGE_KEY) {
+      applyThemeToDocument(readInitialTheme());
+      listener();
+    }
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    themeListeners.delete(listener);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+function getServerThemeSnapshot(): WattWiseTheme {
+  return "light";
+}
+
+function commitTheme(nextTheme: WattWiseTheme) {
+  applyThemeToDocument(nextTheme);
+  try {
+    window.localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
+  } catch {
+    // Ignore storage access errors
+  }
+  themeListeners.forEach((listener) => listener());
+}
+
+export function ThemeProvider({ children }: { children: React.ReactNode }) {
+  const theme = React.useSyncExternalStore(
+    subscribeTheme,
+    readInitialTheme,
+    getServerThemeSnapshot,
+  );
+
+  React.useEffect(() => {
+    applyThemeToDocument(theme);
+  }, [theme]);
+
+  const setTheme = React.useCallback((nextTheme: WattWiseTheme) => {
+    commitTheme(nextTheme);
+  }, []);
+
+  const toggleTheme = React.useCallback(() => {
+    const current = readInitialTheme();
+    commitTheme(current === "light" ? "dark" : "light");
+  }, []);
+
+  const value = React.useMemo(
+    () => ({ theme, setTheme, toggleTheme }),
+    [theme, setTheme, toggleTheme],
+  );
+
+  return (
+    <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
+  );
+}
+
+export function useTheme(): ThemeContextValue {
+  const ctx = React.useContext(ThemeContext);
+  if (ctx) return ctx;
+  return {
+    theme: "light",
+    setTheme: (next) => applyThemeToDocument(next),
+    toggleTheme: () => {
+      if (typeof document === "undefined") return;
+      const current =
+        document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+      applyThemeToDocument(current === "light" ? "dark" : "light");
+    },
+  };
+}
+
+export function ThemeToggle({
+  className,
+  compact = false,
+}: {
+  className?: string;
+  compact?: boolean;
+}) {
+  const { theme, toggleTheme } = useTheme();
+  const isDark = theme === "dark";
+
+  return (
+    <button
+      type="button"
+      onClick={toggleTheme}
+      aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
+      title={isDark ? "Switch to light theme (Soft Ivory)" : "Switch to dark theme (Midnight Black)"}
+      className={cn(
+        "inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-2.5 text-xs font-medium text-[var(--ww-text)] transition-colors hover:bg-[var(--ww-surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
+        className,
+      )}
+    >
+      {isDark ? (
+        <Sun className="h-3.5 w-3.5 text-[var(--ww-lime)]" aria-hidden="true" />
+      ) : (
+        <Moon className="h-3.5 w-3.5 text-[var(--ww-text)]" aria-hidden="true" />
+      )}
+      {!compact ? <span>{isDark ? "Light" : "Dark"}</span> : null}
+    </button>
+  );
+}
+
+export function ThemeSelector() {
+  const { theme, setTheme } = useTheme();
+
+  const options: Array<{
+    id: WattWiseTheme;
+    label: string;
+    description: string;
+    swatches: [string, string, string];
+  }> = [
+    {
+      id: "light",
+      label: "Light · Soft Ivory",
+      description: "Soft ivory canvas (#FAF8F3), midnight black ink, neon lime green.",
+      swatches: ["#FAF8F3", "#08090B", "#CDF22B"],
+    },
+    {
+      id: "dark",
+      label: "Dark · Midnight Black",
+      description: "Midnight black canvas (#08090B), soft ivory ink, neon lime green.",
+      swatches: ["#08090B", "#FAF8F3", "#CDF22B"],
+    },
+  ];
+
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Theme preference"
+      className="grid gap-3 sm:grid-cols-2"
+    >
+      {options.map((opt) => {
+        const selected = theme === opt.id;
+        return (
+          <button
+            key={opt.id}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            onClick={() => setTheme(opt.id)}
+            className={cn(
+              "flex flex-col items-start gap-2.5 rounded-xl border p-4 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
+              selected
+                ? "border-[var(--ww-text)] bg-[var(--ww-surface-elevated)] shadow-sm"
+                : "border-[var(--border)] bg-[var(--ww-surface)] hover:bg-[var(--ww-surface-hover)]",
+            )}
+          >
+            <div className="flex w-full items-center justify-between">
+              <span className="text-sm font-semibold text-[var(--ww-text)]">
+                {opt.label}
+              </span>
+              <span className="flex items-center gap-1" aria-hidden="true">
+                {opt.swatches.map((hex) => (
+                  <span
+                    key={hex}
+                    className="h-3.5 w-3.5 rounded-full border border-black/20"
+                    style={{ backgroundColor: hex }}
+                  />
+                ))}
+              </span>
+            </div>
+            <p className="text-xs text-[var(--ww-text-muted)]">
+              {opt.description}
+            </p>
+            <span
+              className={cn(
+                "rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
+                selected
+                  ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
+                  : "bg-[var(--ww-bg)] text-[var(--ww-text-muted)]",
+              )}
+            >
+              {selected ? "Active" : "Select"}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}

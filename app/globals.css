@@ -1,26 +1,33 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-:root {
-  --ww-bg: #08090b;
-  --ww-surface: #101216;
-  --ww-surface-elevated: #181b22;
-  --ww-accent: #ffc900;
-  --ww-accent-secondary: #ffd84d;
-  --ww-text: #f5f3ef;
-  --ww-text-muted: #a8a59e;
-  --ww-border: #262932;
-  --ww-success: #22c55e;
-  --ww-warning: #ffc900;
-  --ww-critical: #ef4444;
+:root,
+[data-theme="light"] {
+  --ww-bg: #faf8f3;
+  --ww-surface: #ffffff;
+  --ww-surface-elevated: #f2efe7;
+  --ww-surface-hover: #e7e2d5;
+  --ww-lime: #cdf22b;
+  --ww-lime-hover: #bee618;
+  --ww-accent: #3d5700;
+  --ww-accent-secondary: #15803d;
+  --ww-text: #08090b;
+  --ww-text-muted: #555760;
+  --ww-border: #dcd8cc;
+  --ww-success: #16a34a;
+  --ww-warning: #d97706;
+  --ww-critical: #dc2626;
+  --ww-success-text: #15803d;
+  --ww-warning-text: #a16207;
+  --ww-critical-text: #b91c1c;
 
   --background: var(--ww-bg);
   --foreground: var(--ww-text);
   --card: var(--ww-surface);
   --card-foreground: var(--ww-text);
-  --popover: var(--ww-surface-elevated);
+  --popover: var(--ww-surface);
   --popover-foreground: var(--ww-text);
-  --primary: var(--ww-accent);
+  --primary: var(--ww-lime);
   --primary-foreground: #08090b;
   --secondary: var(--ww-surface-elevated);
   --secondary-foreground: var(--ww-text);
@@ -32,8 +39,48 @@
   --destructive-foreground: #ffffff;
   --border: var(--ww-border);
   --input: var(--ww-border);
-  --ring: var(--ww-accent);
+  --ring: #08090b;
   --radius: 0.75rem;
+}
+
+[data-theme="dark"] {
+  --ww-bg: #08090b;
+  --ww-surface: #101216;
+  --ww-surface-elevated: #181b22;
+  --ww-surface-hover: #222630;
+  --ww-lime: #cdf22b;
+  --ww-lime-hover: #daf852;
+  --ww-accent: #cdf22b;
+  --ww-accent-secondary: #daf852;
+  --ww-text: #faf8f3;
+  --ww-text-muted: #a8a59e;
+  --ww-border: #262932;
+  --ww-success: #22c55e;
+  --ww-warning: #f59e0b;
+  --ww-critical: #ef4444;
+  --ww-success-text: #4ade80;
+  --ww-warning-text: #fbbf24;
+  --ww-critical-text: #f87171;
+
+  --background: var(--ww-bg);
+  --foreground: var(--ww-text);
+  --card: var(--ww-surface);
+  --card-foreground: var(--ww-text);
+  --popover: var(--ww-surface-elevated);
+  --popover-foreground: var(--ww-text);
+  --primary: var(--ww-lime);
+  --primary-foreground: #08090b;
+  --secondary: var(--ww-surface-elevated);
+  --secondary-foreground: var(--ww-text);
+  --muted: var(--ww-surface-elevated);
+  --muted-foreground: var(--ww-text-muted);
+  --accent: var(--ww-surface-elevated);
+  --accent-foreground: var(--ww-text);
+  --destructive: var(--ww-critical);
+  --destructive-foreground: #ffffff;
+  --border: var(--ww-border);
+  --input: var(--ww-border);
+  --ring: var(--ww-lime);
 }
 
 @theme inline {
@@ -225,4 +272,82 @@ body {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Clerk UI theme overrides (adapts immediately to Light Soft Ivory & Dark Midnight Black) */
+.cl-cardBox {
+  border: 1px solid var(--ww-border) !important;
+  background-color: var(--ww-surface) !important;
+  box-shadow: 0 18px 40px rgba(8, 9, 11, 0.14) !important;
+}
+
+.cl-card,
+.cl-footer {
+  background-color: var(--ww-surface) !important;
+  color: var(--ww-text) !important;
+}
+
+.cl-headerTitle {
+  color: var(--ww-text) !important;
+}
+
+.cl-headerSubtitle,
+.cl-dividerText,
+.cl-footerActionText {
+  color: var(--ww-text-muted) !important;
+}
+
+.cl-dividerLine {
+  background-color: var(--ww-border) !important;
+}
+
+.cl-socialButtonsBlockButton {
+  background-color: var(--ww-surface-elevated) !important;
+  border: 1px solid var(--ww-border) !important;
+  color: var(--ww-text) !important;
+}
+
+.cl-socialButtonsBlockButton:hover {
+  background-color: var(--ww-surface-hover) !important;
+  border-color: var(--ww-lime) !important;
+}
+
+.cl-socialButtonsBlockButtonText,
+.cl-socialButtonsBlockButton span {
+  color: var(--ww-text) !important;
+  font-weight: 600 !important;
+}
+
+.cl-formFieldLabel {
+  color: var(--ww-text) !important;
+}
+
+.cl-formFieldInput,
+.cl-otpCodeFieldInput {
+  background-color: var(--ww-bg) !important;
+  border-color: var(--ww-border) !important;
+  color: var(--ww-text) !important;
+}
+
+.cl-formButtonPrimary {
+  background-color: var(--ww-lime) !important;
+  color: #08090b !important;
+  font-weight: 600 !important;
+}
+
+.cl-formButtonPrimary:hover {
+  background-color: var(--ww-lime-hover) !important;
+}
+
+.cl-footerActionLink,
+.cl-identityPreviewEditButton,
+.cl-formResendCodeLink {
+  color: var(--ww-accent) !important;
+  font-weight: 600 !important;
+}
+
+.cl-badge {
+  background-color: var(--ww-surface-elevated) !important;
+  color: var(--ww-text-muted) !important;
+  border: 1px solid var(--ww-border) !important;
 }
