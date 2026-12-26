@@ -5,7 +5,6 @@ import { AppShell, PRIMARY_NAV_ITEMS } from "@/components/layout/app-shell";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/dashboard",
-  useRouter: () => ({ replace: vi.fn() }),
 }));
 
 afterEach(() => {
