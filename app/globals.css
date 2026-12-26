@@ -349,10 +349,17 @@ tr[data-collapsing="true"] > td > * {
   z-index: 1;
 }
 
+html.ww-theme-snap *,
+html.ww-theme-snap *::before,
+html.ww-theme-snap *::after {
+  transition: none !important;
+}
+
 ::view-transition-new(root) {
   z-index: 9999;
   mask-repeat: no-repeat;
   -webkit-mask-repeat: no-repeat;
+  will-change: mask-size, mask-position;
 }
 
 /* Clerk UI theme overrides (adapts immediately to Light Soft Ivory & Dark Midnight Black) */

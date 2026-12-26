@@ -226,6 +226,103 @@ function buildFluidInkMaskSvg(): string {
 
 const FLUID_INK_MASK_DATA_URL = `url("data:image/svg+xml;utf8,${encodeURIComponent(buildFluidInkMaskSvg())}")`;
 
+let cachedFluidMaskUrl: string | null = null;
+
+/**
+ * Bakes the procedural fluid-ink mask ONCE into a 384x384 PNG bitmap so the GPU
+ * samples a cached texture at 120fps instead of re-tessellating SVG paths every frame.
+ */
+function getFluidInkMaskUrl(): string {
+  if (cachedFluidMaskUrl) return cachedFluidMaskUrl;
+  if (typeof document === "undefined") return FLUID_INK_MASK_DATA_URL;
+
+  try {
+    const size = 384;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      cachedFluidMaskUrl = FLUID_INK_MASK_DATA_URL;
+      return cachedFluidMaskUrl;
+    }
+
+    const scale = size / 600;
+    const cx = 300 * scale;
+    const cy = 300 * scale;
+    const count = 96;
+    const pts: Array<{ x: number; y: number }> = [];
+
+    for (let i = 0; i < count; i += 1) {
+      const theta = (i / count) * Math.PI * 2;
+      const r =
+        (208 +
+          24 * Math.sin(3 * theta + 0.5) +
+          18 * Math.cos(5 * theta - 1.1) +
+          14 * Math.sin(8 * theta + 2.3) +
+          10 * Math.cos(13 * theta - 0.7) +
+          7 * Math.sin(19 * theta + 1.9) +
+          4 * Math.cos(29 * theta - 0.4)) *
+        scale;
+      const swirl =
+        0.11 * Math.sin(4 * theta - 0.8) + 0.05 * Math.cos(9 * theta + 1.4);
+      const angle = theta + swirl;
+      pts.push({
+        x: cx + r * Math.cos(angle),
+        y: cy + r * Math.sin(angle),
+      });
+    }
+
+    ctx.fillStyle = "#000000";
+    ctx.shadowColor = "#000000";
+    ctx.shadowBlur = 1.5;
+
+    ctx.beginPath();
+    for (let i = 0; i < count; i += 1) {
+      const p0 = pts[(i - 1 + count) % count];
+      const p1 = pts[i];
+      const p2 = pts[(i + 1) % count];
+      const p3 = pts[(i + 2) % count];
+      if (i === 0) ctx.moveTo(p1.x, p1.y);
+      const c1x = p1.x + (p2.x - p0.x) / 6;
+      const c1y = p1.y + (p2.y - p0.y) / 6;
+      const c2x = p2.x - (p3.x - p1.x) / 6;
+      const c2y = p2.y - (p3.y - p1.y) / 6;
+      ctx.bezierCurveTo(c1x, c1y, c2x, c2y, p2.x, p2.y);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    // Solid inner core matching SVG ratio (176/600 = 0.293)
+    ctx.beginPath();
+    ctx.arc(cx, cy, 176 * scale, 0, Math.PI * 2);
+    ctx.fill();
+
+    for (let i = 0; i < 24; i += 1) {
+      const a = (i / 24) * Math.PI * 2 + (i % 3) * 0.17;
+      const dist = (232 + ((i * 37) % 52)) * scale;
+      const sx = cx + dist * Math.cos(a);
+      const sy = cy + dist * Math.sin(a);
+      const rx = (5 + ((i * 13) % 10)) * scale;
+      const ry = (3 + ((i * 7) % 5)) * scale;
+      const rad = a + (i % 2 === 0 ? 0.38 : -0.31);
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, rx, ry, rad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const pngUrl = canvas.toDataURL("image/png");
+    cachedFluidMaskUrl =
+      pngUrl && pngUrl.startsWith("data:image/png")
+        ? `url("${pngUrl}")`
+        : FLUID_INK_MASK_DATA_URL;
+    return cachedFluidMaskUrl;
+  } catch {
+    cachedFluidMaskUrl = FLUID_INK_MASK_DATA_URL;
+    return cachedFluidMaskUrl;
+  }
+}
+
 function getInkOrigin(originEl?: HTMLElement | null): {
   x: number;
   y: number;
@@ -411,6 +508,7 @@ function transitionThemeWithInkWipe(
         pendingFallbackTimer = 0;
       }
       pendingTheme = null;
+      document.documentElement.classList.add("ww-theme-snap");
       try {
         flushSync(() => {
           commitTheme(nextTheme, nextPreference);
@@ -420,6 +518,7 @@ function transitionThemeWithInkWipe(
       }
     };
 
+    const maskUrl = getFluidInkMaskUrl();
     const transition = doc.startViewTransition(apply);
     activeViewTransition = transition;
 
@@ -433,34 +532,37 @@ function transitionThemeWithInkWipe(
 
     void transition.ready
       .then(() => {
+        document.documentElement.classList.remove("ww-theme-snap");
         if (seq !== transitionSeq) return;
         activeWipeAnimation = document.documentElement.animate(
           [
             {
-              maskImage: FLUID_INK_MASK_DATA_URL,
+              maskImage: maskUrl,
               maskSize: `${startSize}px ${startSize}px`,
               maskPosition: `${startX}px ${startY}px`,
             },
             {
-              maskImage: FLUID_INK_MASK_DATA_URL,
+              maskImage: maskUrl,
               maskSize: `${endSize}px ${endSize}px`,
               maskPosition: `${endX}px ${endY}px`,
             },
           ],
           {
-            duration: 920,
-            easing: "cubic-bezier(0.22, 0.84, 0.32, 1)",
+            duration: 680,
+            easing: "cubic-bezier(0.16, 1, 0.3, 1)",
             pseudoElement: "::view-transition-new(root)",
           },
         );
       })
       .catch(() => {
+        document.documentElement.classList.remove("ww-theme-snap");
         if (seq === transitionSeq && pendingTheme === nextTheme) {
           pendingTheme = null;
           commitTheme(nextTheme, nextPreference);
         }
       })
       .finally(() => {
+        document.documentElement.classList.remove("ww-theme-snap");
         if (activeViewTransition === transition) {
           activeViewTransition = null;
         }
@@ -503,6 +605,15 @@ export function ThemeProvider({
     applyThemeToDocument(theme, themePreference);
     writeThemeCookies(theme, themePreference);
   }, [theme, themePreference]);
+
+  // Pre-warm the cached PNG fluid mask once after mount so even the first click is 0ms
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    const raf = window.requestAnimationFrame(() => {
+      getFluidInkMaskUrl();
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, []);
 
   // Automatically switch at 06:00 AM / 06:00 PM boundaries and on tab focus when in "auto" mode
   React.useEffect(() => {
