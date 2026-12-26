@@ -1,8 +1,8 @@
-import { SignIn } from "@clerk/nextjs";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Zap } from "lucide-react";
 import { AuthCard } from "@/components/auth/auth-card";
+import { ClerkAuthFlow } from "@/components/auth/clerk-auth-flow";
 import { isClerkConfigured } from "@/lib/auth/clerk-config";
 import { getCurrentUser } from "@/lib/auth/session";
 import { sanitizeRedirectPath } from "@/lib/validation/auth";
@@ -62,11 +62,7 @@ export default async function LoginPage({
         </span>
       </Link>
 
-      <SignIn
-        routing="hash"
-        signUpUrl="/signup"
-        fallbackRedirectUrl={redirectTo}
-      />
+      <ClerkAuthFlow mode="sign-in" redirectTo={redirectTo} />
     </div>
   );
 }
