@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   THEME_STORAGE_KEY,
   ThemeProvider,
@@ -32,5 +32,36 @@ describe("ThemeProvider, ThemeToggle, and ThemeSelector", () => {
 
     expect(document.documentElement.dataset.theme).toBe("light");
     expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("light");
+  });
+
+  it("invokes View Transitions ink-wipe animation when document.startViewTransition is supported", () => {
+    window.localStorage.setItem(THEME_STORAGE_KEY, "light");
+    document.documentElement.dataset.theme = "light";
+
+    const animateSpy = vi.fn();
+    Object.defineProperty(document.documentElement, "animate", {
+      configurable: true,
+      value: animateSpy,
+    });
+
+    const startViewTransition = vi.fn((cb: () => void) => {
+      cb();
+      return { ready: Promise.resolve() };
+    });
+    Object.defineProperty(document, "startViewTransition", {
+      configurable: true,
+      value: startViewTransition,
+    });
+
+    render(
+      <ThemeProvider>
+        <ThemeToggle />
+      </ThemeProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Switch to dark theme" }));
+
+    expect(startViewTransition).toHaveBeenCalledTimes(1);
+    expect(document.documentElement.dataset.theme).toBe("dark");
   });
 });

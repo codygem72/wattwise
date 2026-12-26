@@ -1,6 +1,6 @@
-import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
+import { ClerkThemedProvider } from "@/components/theme/clerk-themed-provider";
 import { ThemeProvider } from "@/components/theme/theme-provider";
 import { ToastProvider } from "@/components/ui/toast";
 import { isClerkPublicConfigured } from "@/lib/auth/clerk-config";
@@ -27,38 +27,21 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   const clerkEnabled = isClerkPublicConfigured();
-  const content = (
-    <html lang="en" data-theme="light" className={`${inter.variable} light`} suppressHydrationWarning>
+
+  return (
+    <html
+      lang="en"
+      data-theme="light"
+      className={`${inter.variable} light`}
+      suppressHydrationWarning
+    >
       <body className="min-h-screen bg-[var(--background)] font-sans text-[var(--foreground)] antialiased">
         <ThemeProvider>
-          <ToastProvider>{children}</ToastProvider>
+          <ClerkThemedProvider enabled={clerkEnabled}>
+            <ToastProvider>{children}</ToastProvider>
+          </ClerkThemedProvider>
         </ThemeProvider>
       </body>
     </html>
-  );
-
-  if (!clerkEnabled) {
-    return content;
-  }
-
-  return (
-    <ClerkProvider
-      signInUrl="/login"
-      signUpUrl="/signup"
-      afterSignOutUrl="/login"
-      appearance={{
-        variables: {
-          colorPrimary: "#CDF22B",
-          colorBackground: "#FAF8F3",
-          colorForeground: "#08090B",
-          colorMutedForeground: "#555760",
-          colorInput: "#FAF8F3",
-          colorInputForeground: "#08090B",
-          borderRadius: "0.75rem",
-        },
-      }}
-    >
-      {content}
-    </ClerkProvider>
   );
 }

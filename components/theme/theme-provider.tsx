@@ -10,8 +10,11 @@ export const THEME_STORAGE_KEY = "wattwise-theme";
 
 interface ThemeContextValue {
   theme: WattWiseTheme;
-  setTheme: (theme: WattWiseTheme) => void;
-  toggleTheme: () => void;
+  setTheme: (
+    theme: WattWiseTheme,
+    originEl?: HTMLElement | null,
+  ) => void;
+  toggleTheme: (originEl?: HTMLElement | null) => void;
 }
 
 const ThemeContext = React.createContext<ThemeContextValue | null>(null);
@@ -73,6 +76,93 @@ function commitTheme(nextTheme: WattWiseTheme) {
   themeListeners.forEach((listener) => listener());
 }
 
+function getInkOrigin(originEl?: HTMLElement | null): {
+  x: number;
+  y: number;
+  radius: number;
+} {
+  if (typeof window === "undefined") {
+    return { x: 0, y: 0, radius: 0 };
+  }
+  const vw = window.innerWidth || 1280;
+  const vh = window.innerHeight || 720;
+
+  let x = vw / 2;
+  let y = vh / 2;
+  if (originEl) {
+    const rect = originEl.getBoundingClientRect();
+    if (rect.width > 0 || rect.height > 0) {
+      x = rect.left + rect.width / 2;
+      y = rect.top + rect.height / 2;
+    }
+  }
+
+  const radius = Math.hypot(Math.max(x, vw - x), Math.max(y, vh - y));
+  return { x, y, radius };
+}
+
+function transitionThemeWithInkWipe(
+  nextTheme: WattWiseTheme,
+  originEl?: HTMLElement | null,
+) {
+  if (typeof document === "undefined") {
+    commitTheme(nextTheme);
+    return;
+  }
+
+  const current = readInitialTheme();
+  if (current === nextTheme) {
+    commitTheme(nextTheme);
+    return;
+  }
+
+  const prefersReduced =
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const doc = document as Document & {
+    startViewTransition?: (cb: () => void) => {
+      ready: Promise<void>;
+    };
+  };
+
+  if (!doc.startViewTransition || prefersReduced) {
+    commitTheme(nextTheme);
+    return;
+  }
+
+  const { x, y, radius } = getInkOrigin(originEl);
+
+  try {
+    const transition = doc.startViewTransition(() => {
+      commitTheme(nextTheme);
+    });
+
+    void transition.ready
+      .then(() => {
+        document.documentElement.animate(
+          {
+            clipPath: [
+              `circle(0px at ${x}px ${y}px)`,
+              `circle(${radius}px at ${x}px ${y}px)`,
+            ],
+          },
+          {
+            duration: 520,
+            easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+            pseudoElement: "::view-transition-new(root)",
+          },
+        );
+      })
+      .catch(() => {
+        // Ignore cancelled transitions
+      });
+  } catch {
+    commitTheme(nextTheme);
+  }
+}
+
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const theme = React.useSyncExternalStore(
     subscribeTheme,
@@ -84,13 +174,16 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     applyThemeToDocument(theme);
   }, [theme]);
 
-  const setTheme = React.useCallback((nextTheme: WattWiseTheme) => {
-    commitTheme(nextTheme);
-  }, []);
+  const setTheme = React.useCallback(
+    (nextTheme: WattWiseTheme, originEl?: HTMLElement | null) => {
+      transitionThemeWithInkWipe(nextTheme, originEl);
+    },
+    [],
+  );
 
-  const toggleTheme = React.useCallback(() => {
+  const toggleTheme = React.useCallback((originEl?: HTMLElement | null) => {
     const current = readInitialTheme();
-    commitTheme(current === "light" ? "dark" : "light");
+    transitionThemeWithInkWipe(current === "light" ? "dark" : "light", originEl);
   }, []);
 
   const value = React.useMemo(
@@ -131,7 +224,7 @@ export function ThemeToggle({
   return (
     <button
       type="button"
-      onClick={toggleTheme}
+      onClick={(e) => toggleTheme(e.currentTarget)}
       aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
       title={isDark ? "Switch to light theme (Soft Ivory)" : "Switch to dark theme (Midnight Black)"}
       className={cn(
@@ -186,7 +279,7 @@ export function ThemeSelector() {
             type="button"
             role="radio"
             aria-checked={selected}
-            onClick={() => setTheme(opt.id)}
+            onClick={(e) => setTheme(opt.id, e.currentTarget)}
             className={cn(
               "flex flex-col items-start gap-2.5 rounded-xl border p-4 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
               selected
