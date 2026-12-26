@@ -450,3 +450,96 @@ html.ww-theme-snap *::after {
   color: var(--ww-text-muted) !important;
   border: 1px solid var(--ww-border) !important;
 }
+
+/* Holographic Telemetry Card (@property glow crossfade & :has() spring switch) */
+@property --holo-glow {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #7a8cff;
+}
+
+.ww-holo-stage {
+  --holo-glow: #7a8cff;
+  transition: --holo-glow 700ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ww-holo-stage[data-foil="prism"] {
+  --holo-glow: #7a8cff;
+}
+
+.ww-holo-stage[data-foil="aurora"] {
+  --holo-glow: #3fe0c0;
+}
+
+.ww-holo-stage[data-foil="gold"] {
+  --holo-glow: #f0b24a;
+}
+
+.ww-holo-perspective {
+  perspective: 1300px;
+}
+
+.ww-holo-card {
+  transform-style: preserve-3d;
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  will-change: transform;
+}
+
+.ww-holo-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.ww-holo-face-back {
+  transform: rotateY(180deg);
+}
+
+.ww-holo-barcode {
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(238, 240, 248, 0.9) 0px,
+    rgba(238, 240, 248, 0.9) 2px,
+    transparent 2px,
+    transparent 4px,
+    rgba(238, 240, 248, 0.9) 4px,
+    rgba(238, 240, 248, 0.9) 5px,
+    transparent 5px,
+    transparent 8px,
+    rgba(205, 242, 43, 0.85) 8px,
+    rgba(205, 242, 43, 0.85) 11px,
+    transparent 11px,
+    transparent 13px
+  );
+}
+
+.ww-foil-switch {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.ww-foil-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / 3);
+  border-radius: 9999px;
+  background: var(--ww-surface);
+  border: 1px solid var(--ww-border);
+  box-shadow: 0 2px 8px rgba(8, 9, 11, 0.14);
+  transition: transform 380ms cubic-bezier(0.22, 1.35, 0.36, 1);
+  pointer-events: none;
+}
+
+.ww-foil-switch:has(input[value="prism"]:checked) .ww-foil-thumb {
+  transform: translateX(0%);
+}
+
+.ww-foil-switch:has(input[value="aurora"]:checked) .ww-foil-thumb {
+  transform: translateX(100%);
+}
+
+.ww-foil-switch:has(input[value="gold"]:checked) .ww-foil-thumb {
+  transform: translateX(200%);
+}

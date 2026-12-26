@@ -6,6 +6,7 @@ import { useAuth, useUser } from "@clerk/nextjs";
 import { ArrowRight, ArrowUpRight, Check, Copy } from "lucide-react";
 import { useClerkAvailable } from "@/components/theme/clerk-themed-provider";
 import { LazyImage } from "@/components/shared/lazy-image";
+import { HolographicTelemetryCard } from "@/components/landing/holographic-telemetry-card";
 import { ThemeToggle } from "@/components/theme/theme-provider";
 import { cn } from "@/lib/utils";
 
@@ -1636,15 +1637,15 @@ export function NoirAgenticLanding({
               </div>
             </div>
 
-            {/* Center Column: Offset Neon-Lime & Midnight Op-Art Telemetry Card with Live SVG Line Drawing */}
+            {/* Center Column: Collectible 3D Holographic Telemetry Card with Computed Diffraction Foil */}
             <div className="lg:col-span-3">
-              <div className="mx-auto max-w-[300px] pb-4 pr-3">
+              <div className="mx-auto max-w-[320px] pb-4 pr-3">
                 <AgentBuildable
                   id="hero-artwork-frame"
                   controller={controller}
                   isHero
-                  dimW={280}
-                  dimH={328}
+                  dimW={300}
+                  dimH={420}
                 >
                   {({ p, isComplete }) => {
                     const ringOuter = easeOutCubic(
@@ -1658,206 +1659,71 @@ export function NoirAgenticLanding({
                       clamp01((p - 0.5) / 0.34),
                     );
                     const boltFill = easeOutCubic(clamp01((p - 0.72) / 0.22));
-                    const plateShift = easeOutCubic(clamp01(p / 0.48));
 
                     return (
-                      <div className="relative">
-                        <div
-                          aria-hidden="true"
-                          style={
-                            isComplete
-                              ? undefined
-                              : {
-                                  opacity: plateShift,
-                                  transform: `translate(${lerp(-10, 0, plateShift).toFixed(1)}px, ${lerp(-10, 0, plateShift).toFixed(1)}px)`,
-                                }
-                          }
-                          className="absolute bottom-0 right-[-12px] left-3 top-3 rounded-sm bg-[#CDF22B]"
-                        />
-                        <div className="relative overflow-hidden rounded-sm border border-[#08090B]/25 bg-[#08090B] p-5 text-[#FAF8F3] shadow-xl">
-                          <div className="flex items-center justify-between font-mono text-[10px] text-[#A8A59E]">
-                            <span>
-                              <TypedBuildText
-                                text="GRID TELEMETRY"
-                                progress={p}
-                                start={0.22}
-                                end={0.62}
-                                showCaret={false}
-                              />
-                            </span>
-                            <span className="text-[#CDF22B]">
-                              <TypedBuildText
-                                text="24/7"
-                                progress={p}
-                                start={0.38}
-                                end={0.7}
-                                showCaret={false}
-                              />
-                            </span>
-                          </div>
-
-                          <div className="my-5 flex items-center justify-center">
-                            <svg
-                              viewBox="0 0 180 180"
-                              className="h-44 w-44"
-                              role="img"
-                              aria-label="WattWise energy telemetry illustration"
-                            >
-                              <defs>
-                                <radialGradient
-                                  id="ivoryGridGlow"
-                                  cx="50%"
-                                  cy="50%"
-                                  r="50%"
-                                >
-                                  <stop
-                                    offset="0%"
-                                    stopColor="#CDF22B"
-                                    stopOpacity="0.35"
-                                  />
-                                  <stop
-                                    offset="70%"
-                                    stopColor="#CDF22B"
-                                    stopOpacity="0.08"
-                                  />
-                                  <stop
-                                    offset="100%"
-                                    stopColor="#08090B"
-                                    stopOpacity="0"
-                                  />
-                                </radialGradient>
-                                <mask id="outerDashRingMask">
-                                  <circle
-                                    cx="90"
-                                    cy="90"
-                                    r="74"
-                                    fill="none"
-                                    stroke="white"
-                                    strokeWidth="5"
-                                    pathLength={100}
-                                    strokeDasharray="100"
-                                    strokeDashoffset={(100 * (1 - ringOuter)).toFixed(1)}
-                                    transform="rotate(-90 90 90)"
-                                  />
-                                </mask>
-                              </defs>
-                              <circle
-                                cx="90"
-                                cy="90"
-                                r="82"
-                                fill="url(#ivoryGridGlow)"
-                                fillOpacity={isComplete ? 1 : boltFill}
-                              />
-                              <circle
-                                cx="90"
-                                cy="90"
-                                r="74"
-                                fill="none"
-                                stroke="#CDF22B"
-                                strokeOpacity="0.65"
-                                strokeWidth="1"
-                                strokeDasharray="4 4"
-                                mask={
-                                  isComplete
-                                    ? undefined
-                                    : "url(#outerDashRingMask)"
-                                }
-                              />
-                              <circle
-                                cx="90"
-                                cy="90"
-                                r="54"
-                                fill="none"
-                                stroke="#FAF8F3"
-                                strokeOpacity="0.22"
-                                strokeWidth="1"
-                                pathLength={100}
-                                strokeDasharray={isComplete ? undefined : "100"}
-                                strokeDashoffset={
-                                  isComplete
-                                    ? undefined
-                                    : (100 * (1 - ringMid)).toFixed(1)
-                                }
-                                transform="rotate(-90 90 90)"
-                              />
-                              <circle
-                                cx="90"
-                                cy="90"
-                                r="34"
-                                fill="none"
-                                stroke="#CDF22B"
-                                strokeWidth="1.5"
-                                pathLength={100}
-                                strokeDasharray={isComplete ? undefined : "100"}
-                                strokeDashoffset={
-                                  isComplete
-                                    ? undefined
-                                    : (100 * (1 - ringInner)).toFixed(1)
-                                }
-                                transform="rotate(90 90 90)"
-                              />
-                              <path
-                                d="M98 44 L66 96 H89 L81 136 L114 84 H91 L98 44 Z"
-                                fill="#CDF22B"
-                                fillOpacity={isComplete ? 1 : boltFill}
-                                stroke="#FAF8F3"
-                                strokeWidth="1.5"
-                                strokeLinejoin="round"
-                                pathLength={100}
-                                strokeDasharray={isComplete ? undefined : "100"}
-                                strokeDashoffset={
-                                  isComplete
-                                    ? undefined
-                                    : (100 * (1 - boltStroke)).toFixed(1)
-                                }
-                              />
-                            </svg>
-                          </div>
-
-                          <div className="grid grid-cols-2 gap-2 border-t border-white/10 pt-3 font-mono text-[10px]">
-                            <div>
-                              <span className="text-[#A8A59E]">
-                                <TypedBuildText
-                                  text="DAILY AVG"
-                                  progress={p}
-                                  start={0.5}
-                                  end={0.78}
-                                  showCaret={false}
-                                />
-                              </span>
-                              <p className="mt-0.5 text-sm font-bold tabular-nums text-[#FAF8F3]">
-                                <TypedBuildText
-                                  text="13.7 kWh"
-                                  progress={p}
-                                  start={0.6}
-                                  end={0.94}
-                                  showCaret={false}
-                                />
-                              </p>
-                            </div>
-                            <div className="text-right">
-                              <span className="text-[#A8A59E]">
-                                <TypedBuildText
-                                  text="ANOMALIES"
-                                  progress={p}
-                                  start={0.52}
-                                  end={0.8}
-                                  showCaret={false}
-                                />
-                              </span>
-                              <p className="mt-0.5 text-sm font-bold tabular-nums text-[#CDF22B]">
-                                <TypedBuildText
-                                  text="0 OPEN"
-                                  progress={p}
-                                  start={0.64}
-                                  end={0.95}
-                                  showCaret={false}
-                                />
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
+                      <HolographicTelemetryCard
+                        ringOuter={ringOuter}
+                        ringMid={ringMid}
+                        ringInner={ringInner}
+                        boltStroke={boltStroke}
+                        boltFill={boltFill}
+                        isComplete={isComplete}
+                        reducedMotion={reducedMotion}
+                        headerLeft={
+                          <TypedBuildText
+                            text="GRID TELEMETRY"
+                            progress={p}
+                            start={0.22}
+                            end={0.62}
+                            showCaret={false}
+                          />
+                        }
+                        headerRight={
+                          <TypedBuildText
+                            text="24/7"
+                            progress={p}
+                            start={0.38}
+                            end={0.7}
+                            showCaret={false}
+                          />
+                        }
+                        dailyLabel={
+                          <TypedBuildText
+                            text="DAILY AVG"
+                            progress={p}
+                            start={0.5}
+                            end={0.78}
+                            showCaret={false}
+                          />
+                        }
+                        dailyValue={
+                          <TypedBuildText
+                            text="13.7 kWh"
+                            progress={p}
+                            start={0.6}
+                            end={0.94}
+                            showCaret={false}
+                          />
+                        }
+                        anomalyLabel={
+                          <TypedBuildText
+                            text="ANOMALIES"
+                            progress={p}
+                            start={0.52}
+                            end={0.8}
+                            showCaret={false}
+                          />
+                        }
+                        anomalyValue={
+                          <TypedBuildText
+                            text="0 OPEN"
+                            progress={p}
+                            start={0.64}
+                            end={0.95}
+                            showCaret={false}
+                          />
+                        }
+                      />
                     );
                   }}
                 </AgentBuildable>
