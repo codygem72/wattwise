@@ -89,14 +89,14 @@ describe("ThemeProvider, ThemeToggle, and ThemeSelector", () => {
     );
   });
 
-  it("invokes View Transitions ink-wipe animation when document.startViewTransition is supported", () => {
+  it("invokes View Transitions fluid marbled-ink animation when document.startViewTransition is supported", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 11, 27, 11, 0, 0));
     window.localStorage.setItem(THEME_PREFERENCE_STORAGE_KEY, "light");
     window.localStorage.setItem(THEME_STORAGE_KEY, "light");
     document.documentElement.dataset.theme = "light";
 
-    const animateSpy = vi.fn();
+    const animateSpy = vi.fn(() => ({ cancel: vi.fn() }));
     Object.defineProperty(document.documentElement, "animate", {
       configurable: true,
       value: animateSpy,
@@ -104,7 +104,7 @@ describe("ThemeProvider, ThemeToggle, and ThemeSelector", () => {
 
     const startViewTransition = vi.fn((cb: () => void) => {
       cb();
-      return { ready: Promise.resolve() };
+      return { ready: Promise.resolve(), skipTransition: vi.fn() };
     });
     Object.defineProperty(document, "startViewTransition", {
       configurable: true,
@@ -121,6 +121,20 @@ describe("ThemeProvider, ThemeToggle, and ThemeSelector", () => {
 
     expect(startViewTransition).toHaveBeenCalledTimes(1);
     expect(document.documentElement.dataset.theme).toBe("dark");
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(animateSpy).toHaveBeenCalled();
+    const [keyframes, timing] = animateSpy.mock.calls[0] as unknown as [
+      Array<{ maskImage?: string }>,
+      { duration?: number; pseudoElement?: string },
+    ];
+    expect(keyframes[0]?.maskImage).toContain("feTurbulence");
+    expect(keyframes[0]?.maskImage).toContain("feDisplacementMap");
+    expect(timing.duration).toBe(1320);
+    expect(timing.pseudoElement).toBe("::view-transition-new(root)");
 
     // Instant second click back to light while transition is running
     fireEvent.click(screen.getByRole("button", { name: "Switch to light theme" }));

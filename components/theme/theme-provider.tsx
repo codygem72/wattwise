@@ -153,38 +153,31 @@ function commitTheme(
   themeListeners.forEach((listener) => listener());
 }
 
-const SPLATTER_MASK_SVG = [
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">',
-  '<g fill="#000">',
-  // Solid core ensuring 100% viewport fill at full expansion
-  '<circle cx="100" cy="100" r="52"/>',
-  // Scalloped paint-splatter perimeter lobes
-  '<circle cx="100" cy="46" r="15"/><circle cx="122" cy="49" r="13"/>',
-  '<circle cx="141" cy="60" r="16"/><circle cx="152" cy="79" r="13"/>',
-  '<circle cx="155" cy="101" r="15"/><circle cx="150" cy="123" r="14"/>',
-  '<circle cx="138" cy="142" r="15"/><circle cx="119" cy="152" r="13"/>',
-  '<circle cx="98" cy="155" r="16"/><circle cx="76" cy="150" r="14"/>',
-  '<circle cx="58" cy="138" r="15"/><circle cx="48" cy="118" r="14"/>',
-  '<circle cx="45" cy="96" r="15"/><circle cx="51" cy="75" r="13"/>',
-  '<circle cx="64" cy="57" r="16"/><circle cx="82" cy="48" r="13"/>',
-  // Secondary medium splatter blobs
-  '<circle cx="108" cy="31" r="7.5"/><circle cx="154" cy="48" r="8"/>',
-  '<circle cx="171" cy="92" r="7"/><circle cx="158" cy="144" r="8.5"/>',
-  '<circle cx="116" cy="171" r="7.5"/><circle cx="64" cy="166" r="8"/>',
-  '<circle cx="32" cy="126" r="7.5"/><circle cx="34" cy="70" r="8"/>',
-  '<circle cx="68" cy="35" r="7"/>',
-  // Outer flying droplets ahead of the splash wave
-  '<circle cx="94" cy="15" r="4"/><circle cx="134" cy="21" r="4.5"/>',
-  '<circle cx="176" cy="36" r="3.5"/><circle cx="187" cy="72" r="4.5"/>',
-  '<circle cx="184" cy="122" r="4"/><circle cx="171" cy="165" r="5"/>',
-  '<circle cx="135" cy="186" r="4"/><circle cx="86" cy="185" r="4.5"/>',
-  '<circle cx="43" cy="176" r="3.8"/><circle cx="17" cy="145" r="4.5"/>',
-  '<circle cx="14" cy="98" r="4"/><circle cx="20" cy="46" r="4.8"/>',
-  '<circle cx="52" cy="18" r="3.8"/>',
-  '</g></svg>',
+// Fluid fractal marbled-ink diffusion mask matching watercolor/ink spread from toggle origin
+const FLUID_INK_MASK_SVG = [
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800">',
+  "<defs>",
+  '<radialGradient id="inkGrad" cx="50%" cy="50%" r="50%">',
+  '<stop offset="0%" stop-color="#000" stop-opacity="1"/>',
+  '<stop offset="52%" stop-color="#000" stop-opacity="1"/>',
+  '<stop offset="86%" stop-color="#000" stop-opacity="0"/>',
+  '<stop offset="100%" stop-color="#000" stop-opacity="0"/>',
+  "</radialGradient>",
+  '<filter id="inkSpread" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">',
+  '<feTurbulence type="fractalNoise" baseFrequency="0.015" numOctaves="5" seed="14" result="noise"/>',
+  '<feDisplacementMap in="SourceGraphic" in2="noise" scale="185" xChannelSelector="R" yChannelSelector="G" result="warped"/>',
+  '<feComponentTransfer in="warped">',
+  '<feFuncA type="linear" slope="5.5" intercept="-1.3"/>',
+  "</feComponentTransfer>",
+  "</filter>",
+  "</defs>",
+  '<circle cx="400" cy="400" r="320" fill="url(#inkGrad)" filter="url(#inkSpread)"/>',
+  // Guaranteed solid core (145/800 = 0.181 radius ratio) so full expansion leaves zero transparent corners
+  '<circle cx="400" cy="400" r="145" fill="#000"/>',
+  "</svg>",
 ].join("");
 
-const SPLATTER_MASK_DATA_URL = `url("data:image/svg+xml;utf8,${encodeURIComponent(SPLATTER_MASK_SVG)}")`;
+const FLUID_INK_MASK_DATA_URL = `url("data:image/svg+xml;utf8,${encodeURIComponent(FLUID_INK_MASK_SVG)}")`;
 
 function getInkOrigin(originEl?: HTMLElement | null): {
   x: number;
@@ -383,9 +376,9 @@ function transitionThemeWithInkWipe(
     const transition = doc.startViewTransition(apply);
     activeViewTransition = transition;
 
-    // Core radius in SVG viewBox is 52/200 = 0.26 of mask size -> scale 4.1x covers all corners
-    const startSize = 24;
-    const endSize = Math.ceil(radius * 4.1);
+    // Core radius in SVG viewBox is 145/800 = 0.18125 of mask size -> scale 6.4x covers all corners solidly
+    const startSize = 20;
+    const endSize = Math.ceil(radius * 6.4);
     const startX = (x - startSize / 2).toFixed(1);
     const startY = (y - startSize / 2).toFixed(1);
     const endX = (x - endSize / 2).toFixed(1);
@@ -397,19 +390,19 @@ function transitionThemeWithInkWipe(
         activeWipeAnimation = document.documentElement.animate(
           [
             {
-              maskImage: SPLATTER_MASK_DATA_URL,
+              maskImage: FLUID_INK_MASK_DATA_URL,
               maskSize: `${startSize}px ${startSize}px`,
               maskPosition: `${startX}px ${startY}px`,
             },
             {
-              maskImage: SPLATTER_MASK_DATA_URL,
+              maskImage: FLUID_INK_MASK_DATA_URL,
               maskSize: `${endSize}px ${endSize}px`,
               maskPosition: `${endX}px ${endY}px`,
             },
           ],
           {
-            duration: 780,
-            easing: "cubic-bezier(0.22, 0.86, 0.36, 1)",
+            duration: 1320,
+            easing: "cubic-bezier(0.24, 0.76, 0.3, 1)",
             pseudoElement: "::view-transition-new(root)",
           },
         );
