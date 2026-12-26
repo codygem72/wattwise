@@ -88,13 +88,15 @@ Available scripts:
 NEXT_PUBLIC_SUPABASE_URL=
 NEXT_PUBLIC_SUPABASE_ANON_KEY=
 SUPABASE_SERVICE_ROLE_KEY=
+NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=
+CLERK_SECRET_KEY=
 GROQ_API_KEY=
 GROQ_MODEL=
 AI_PROVIDER=groq
 APP_URL=http://localhost:3000
 API_KEY_PEPPER=
 ```
-Only the Supabase URL and anon/publishable key may be public. Keep service-role keys, Groq keys, and API-key pepper server-side. Never commit `.env` files.
+Only `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` may be public. Keep `CLERK_SECRET_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GROQ_API_KEY`, and `API_KEY_PEPPER` server-side. Never commit `.env` files.
 
 ### Important data conventions
 - Consumption is stored in kWh.
@@ -112,12 +114,11 @@ Before a feature is complete, run typecheck, lint, relevant tests, and productio
 
 ### Production Deployment (Vercel + Supabase)
 
-1. **Create and configure Supabase project**:
-   - In Supabase SQL Editor or Supabase CLI, apply all migrations in order (`supabase/migrations/202612260001_profiles.sql` through `supabase/migrations/202612260008_api_keys_and_audit_logs.sql`).
+1. **Create and configure Clerk + Supabase project**:
+   - In **Clerk Dashboard**, create an application, copy `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY`, and enable the **Supabase integration** (or note your Clerk Frontend API domain).
+   - In **Supabase Dashboard → Authentication → Sign In / Providers → Third-Party Auth**, add **Clerk** using your Clerk domain so Supabase Postgres verifies Clerk JWTs automatically.
+   - In Supabase SQL Editor, apply all migrations in order (`supabase/migrations/202612260001_profiles.sql` through `supabase/migrations/202612260009_clerk_third_party_auth.sql`).
    - Confirm the private `bill-documents` storage bucket exists and `FORCE ROW LEVEL SECURITY` policies are enabled on all 11 user tables.
-   - Under **Authentication -> URL Configuration**, set your production Site URL and add redirect URLs:
-     - `https://<your-domain>/auth/callback`
-     - `https://<your-domain>/reset-password`
 
 2. **Configure Vercel environment variables** (never prefix secrets with `NEXT_PUBLIC_`):
    - Public: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`

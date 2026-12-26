@@ -18,9 +18,11 @@ const optionalNonEmptySchema = z
 export const publicEnvSchema = z.object({
   NEXT_PUBLIC_SUPABASE_URL: optionalUrlSchema,
   NEXT_PUBLIC_SUPABASE_ANON_KEY: optionalNonEmptySchema,
+  NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: optionalNonEmptySchema,
 });
 
 export const serverEnvSchema = publicEnvSchema.extend({
+  CLERK_SECRET_KEY: optionalNonEmptySchema,
   SUPABASE_SERVICE_ROLE_KEY: optionalNonEmptySchema,
   GROQ_API_KEY: optionalNonEmptySchema,
   GROQ_MODEL: optionalNonEmptySchema,
@@ -44,6 +46,8 @@ export function getPublicEnv(
   env: Record<string, string | undefined> = {
     NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:
+      process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY,
   },
 ): PublicEnv {
   const result = publicEnvSchema.safeParse(env);

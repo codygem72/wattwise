@@ -89,6 +89,7 @@ describe("Phase 13 Security & QA Audit", () => {
 
     const forbiddenPublicSecrets = [
       "NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY",
+      "NEXT_PUBLIC_CLERK_SECRET_KEY",
       "NEXT_PUBLIC_GROQ_API_KEY",
       "NEXT_PUBLIC_API_KEY_PEPPER",
     ];
@@ -105,6 +106,7 @@ describe("Phase 13 Security & QA Audit", () => {
       const isClientComponent = /^["']use client["'];/.test(content.trimStart());
       if (isClientComponent) {
         expect(content).not.toContain("process.env.SUPABASE_SERVICE_ROLE_KEY");
+        expect(content).not.toContain("process.env.CLERK_SECRET_KEY");
         expect(content).not.toContain("process.env.GROQ_API_KEY");
         expect(content).not.toContain("process.env.API_KEY_PEPPER");
         expect(content).not.toContain("getServerEnv");

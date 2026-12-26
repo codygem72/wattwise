@@ -8,17 +8,27 @@ import {
 } from "@/lib/supabase/config";
 
 /**
- * Creates a request-scoped Supabase server client using Next.js cookies.
- * Never share across requests.
+ * Creates a request-scoped Supabase server client authenticated via Clerk's session JWT
+ * (Supabase Third-Party Auth) or falls back to cookie-scoped SSR client.
  */
-export async function createServerSupabaseClient(): Promise<
-  SupabaseClient<Database>
-> {
+export async function createServerSupabaseClient(
+  clerkAccessToken?: string | null,
+): Promise<SupabaseClient<Database>> {
   const config = getSupabasePublicConfig();
   if (!config) {
     throw new Error(
       "Supabase is not configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in .env.local.",
     );
+  }
+
+  if (clerkAccessToken) {
+    return createClient<Database>(config.url, config.anonKey, {
+      accessToken: async () => clerkAccessToken,
+      auth: {
+        autoRefreshToken: false,
+        persistSession: false,
+      },
+    });
   }
 
   const cookieStore = await cookies();
@@ -34,8 +44,7 @@ export async function createServerSupabaseClient(): Promise<
             cookieStore.set(name, value, options);
           });
         } catch {
-          // Called from a Server Component where mutating cookies is disallowed;
-          // proxy.ts handles refreshing session cookies.
+          // Called from a Server Component where mutating cookies is disallowed.
         }
       },
     },

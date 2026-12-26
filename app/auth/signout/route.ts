@@ -1,25 +1,24 @@
+import { auth, clerkClient } from "@clerk/nextjs/server";
 import { NextResponse, type NextRequest } from "next/server";
-import { invalidateCachedUserSessions } from "@/lib/supabase/auth-cache";
-import { isSupabaseConfigured } from "@/lib/supabase/config";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { isClerkConfigured } from "@/lib/auth/clerk-config";
 
 export async function POST(request: NextRequest) {
   const origin = request.nextUrl.origin;
 
-  if (isSupabaseConfigured()) {
+  if (isClerkConfigured()) {
     try {
-      const supabase = await createServerSupabaseClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (user?.id) {
-        invalidateCachedUserSessions(user.id);
+      const { sessionId } = await auth();
+      if (sessionId) {
+        const client = await clerkClient();
+        await client.sessions.revokeSession(sessionId);
       }
-      await supabase.auth.signOut();
     } catch {
-      // Proceed to redirect to login cleanly even if cookie cleanup failed
+      // Proceed to redirect to login cleanly
     }
   }
 
-  return NextResponse.redirect(`${origin}/login`, { status: 303 });
+  const response = NextResponse.redirect(`${origin}/login`, { status: 303 });
+  response.cookies.delete("__session");
+  response.cookies.delete("__client_uat");
+  return response;
 }

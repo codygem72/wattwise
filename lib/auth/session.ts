@@ -1,13 +1,14 @@
 import { cache } from "react";
+import { auth, currentUser } from "@clerk/nextjs/server";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { redirect } from "next/navigation";
 import { apiErrorResponse } from "@/lib/api/error";
+import { isClerkConfigured } from "@/lib/auth/clerk-config";
 import {
   ApiKeyConfigError,
   verifyBearerApiKey,
 } from "@/lib/security/api-key-service";
-import { resolveVerifiedSupabaseUser } from "@/lib/supabase/auth-cache";
 import {
   getSupabasePublicConfig,
   getSupabaseServiceConfig,
@@ -50,23 +51,56 @@ const FORBIDDEN_QUERY_TOKEN_PARAMS = [
 ] as const;
 
 /**
- * Reads the current authenticated user safely without throwing when Supabase is unconfigured.
- * Deduplicated per server render pass via React cache() to avoid redundant Auth round-trips.
+ * Reads the current authenticated Clerk user and creates a Clerk-JWT-scoped
+ * Supabase client for Third-Party Auth RLS enforcement.
+ * Deduplicated per server render pass via React cache().
  */
 export const getCurrentUser = cache(async (): Promise<AuthSessionResult> => {
   const publicConfig = getSupabasePublicConfig();
-  if (!publicConfig || !isSupabaseConfigured()) {
+  if (!publicConfig || !isSupabaseConfigured() || !isClerkConfigured()) {
     return { configured: false, user: null, supabase: null };
   }
 
-  const supabase = await createServerSupabaseClient();
-  const user = await resolveVerifiedSupabaseUser(supabase, publicConfig.url);
-  return { configured: true, user, supabase };
+  try {
+    const clerkAuth = await auth();
+    if (!clerkAuth.userId) {
+      return { configured: true, user: null, supabase: null };
+    }
+
+    const [clerkToken, clerkUser] = await Promise.all([
+      clerkAuth.getToken().catch(() => null),
+      currentUser().catch(() => null),
+    ]);
+
+    if (!clerkToken) {
+      return { configured: true, user: null, supabase: null };
+    }
+
+    const supabase = await createServerSupabaseClient(clerkToken);
+    const primaryEmail =
+      clerkUser?.primaryEmailAddress?.emailAddress ??
+      clerkUser?.emailAddresses?.[0]?.emailAddress;
+
+    const user = {
+      id: clerkAuth.userId,
+      email: primaryEmail,
+      user_metadata: {
+        display_name: clerkUser?.fullName ?? clerkUser?.firstName ?? undefined,
+      },
+      app_metadata: {},
+      aud: "authenticated",
+      created_at: "",
+    } as User;
+
+    return { configured: true, user, supabase };
+  } catch {
+    return { configured: true, user: null, supabase: null };
+  }
 });
 
 /**
  * Enforces an authenticated user in Server Components / protected layouts.
- * Redirects to /login when unauthenticated or when Supabase is not configured.
+ * Redirects to /login when unauthenticated or when Clerk/Supabase is not configured.
  */
 export async function requireAuthenticatedUser(redirectTo?: string): Promise<{
   user: User;
@@ -84,7 +118,7 @@ export async function requireAuthenticatedUser(redirectTo?: string): Promise<{
 }
 
 /**
- * Authenticates API Route Handler requests via web session cookies or Bearer API key.
+ * Authenticates API Route Handler requests via Clerk web session or Bearer API key.
  * Rejects query-parameter credentials, verifies HMAC hash/revocation/expiry/scopes/rate-limits,
  * and ensures API key management remains session-only when `allowApiKey` is false.
  */
