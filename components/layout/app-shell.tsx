@@ -9,7 +9,6 @@ import {
   Bot,
   FileText,
   LayoutDashboard,
-  LogOut,
   Menu,
   Receipt,
   Settings,
@@ -18,6 +17,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import { SignOutButton } from "@/components/auth/sign-out-button";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { NavItem } from "@/types";
@@ -168,17 +168,11 @@ export function AppShell({
                     {userEmail}
                   </span>
                 </p>
-                <form action="/auth/signout" method="post">
-                  <Button
-                    type="submit"
-                    variant="secondary"
-                    size="sm"
-                    className="w-full justify-start"
-                  >
-                    <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-                    Sign out
-                  </Button>
-                </form>
+                <SignOutButton
+                  variant="secondary"
+                  size="sm"
+                  className="w-full justify-start"
+                />
               </div>
             ) : sessionLoading ? (
               <p className="text-xs text-[var(--ww-text-muted)]">
@@ -188,7 +182,7 @@ export function AppShell({
               <div className="flex flex-col gap-2">
                 <Link
                   href="/login"
-                  className="inline-flex h-8 items-center justify-center rounded-md bg-[var(--primary)] px-3 text-xs font-medium text-[var(--primary-foreground)] hover:bg-[#60cdfa] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                  className="inline-flex h-8 items-center justify-center rounded-md bg-[var(--primary)] px-3 text-xs font-medium text-[var(--primary-foreground)] hover:bg-[#ffd84d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 >
                   Sign in
                 </Link>
@@ -230,12 +224,11 @@ export function AppShell({
             </div>
             <div className="flex items-center gap-2">
               {userEmail ? (
-                <form action="/auth/signout" method="post" className="lg:hidden">
-                  <Button type="submit" variant="outline" size="sm">
-                    <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-                    Sign out
-                  </Button>
-                </form>
+                <SignOutButton
+                  variant="outline"
+                  size="sm"
+                  className="lg:hidden"
+                />
               ) : sessionLoading ? null : (
                 <Link
                   href="/login"

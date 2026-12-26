@@ -261,7 +261,7 @@ export default async function DashboardPage() {
                 <LoadSampleDatasetButton variant="secondary" />
                 <Link
                   href="/bills"
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[var(--primary)] px-4 text-sm font-medium text-[var(--primary-foreground)] hover:bg-[#60cdfa]"
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[var(--primary)] px-4 text-sm font-medium text-[var(--primary-foreground)] hover:bg-[#ffd84d]"
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
                   Add bill manually

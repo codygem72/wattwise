@@ -1,9 +1,8 @@
-import { LogOut } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
+import { SignOutButton } from "@/components/auth/sign-out-button";
 import { ApiKeysManager } from "@/components/settings/api-keys-manager";
 import { ProfileSettingsForm } from "@/components/settings/profile-settings-form";
 import { ErrorState } from "@/components/shared/state-views";
-import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -95,12 +94,7 @@ export default async function SettingsPage() {
                 Sign out of WattWise on this browser.
               </p>
             </div>
-            <form action="/auth/signout" method="post">
-              <Button type="submit" variant="outline">
-                <LogOut className="h-4 w-4" aria-hidden="true" />
-                Sign out
-              </Button>
-            </form>
+            <SignOutButton variant="outline" size="default" />
           </CardContent>
         </Card>
       </div>

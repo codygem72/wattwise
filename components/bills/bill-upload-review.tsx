@@ -495,7 +495,7 @@ export function BillUploadReview({
           <div className="flex flex-wrap gap-2">
             <Link
               href={`/bills/${confirmedResult.bill.id}`}
-              className="inline-flex h-9 items-center justify-center rounded-lg bg-[var(--primary)] px-4 text-sm font-medium text-[var(--primary-foreground)] hover:bg-[#60cdfa]"
+              className="inline-flex h-9 items-center justify-center rounded-lg bg-[var(--primary)] px-4 text-sm font-medium text-[var(--primary-foreground)] hover:bg-[#ffd84d]"
             >
               View verified bill
             </Link>

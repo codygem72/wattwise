@@ -10,9 +10,9 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-[var(--primary)] text-[var(--primary-foreground)] shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_2px_10px_rgba(56,189,248,0.22)] hover:bg-[#60cdfa] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_14px_rgba(56,189,248,0.3)]",
+          "bg-[var(--primary)] text-[var(--primary-foreground)] shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_2px_10px_rgba(255,201,0,0.22)] hover:bg-[#ffd84d] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_14px_rgba(255,201,0,0.3)]",
         secondary:
-          "bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_1px_3px_rgba(0,0,0,0.3)] hover:bg-[#1e2f4b]",
+          "bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_1px_3px_rgba(0,0,0,0.3)] hover:bg-[#222630]",
         ghost:
           "text-[var(--ww-text-muted)] hover:bg-[var(--ww-surface-elevated)] hover:text-[var(--ww-text)]",
         outline:

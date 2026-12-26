@@ -2,16 +2,16 @@
 @import "tw-animate-css";
 
 :root {
-  --ww-bg: #0b1220;
-  --ww-surface: #111c2e;
-  --ww-surface-elevated: #17243a;
-  --ww-accent: #38bdf8;
-  --ww-accent-secondary: #2dd4bf;
-  --ww-text: #f1f5f9;
-  --ww-text-muted: #94a3b8;
-  --ww-border: #263449;
+  --ww-bg: #08090b;
+  --ww-surface: #101216;
+  --ww-surface-elevated: #181b22;
+  --ww-accent: #ffc900;
+  --ww-accent-secondary: #ffd84d;
+  --ww-text: #f5f3ef;
+  --ww-text-muted: #a8a59e;
+  --ww-border: #262932;
   --ww-success: #22c55e;
-  --ww-warning: #f59e0b;
+  --ww-warning: #ffc900;
   --ww-critical: #ef4444;
 
   --background: var(--ww-bg);
@@ -21,7 +21,7 @@
   --popover: var(--ww-surface-elevated);
   --popover-foreground: var(--ww-text);
   --primary: var(--ww-accent);
-  --primary-foreground: #08101c;
+  --primary-foreground: #08090b;
   --secondary: var(--ww-surface-elevated);
   --secondary-foreground: var(--ww-text);
   --muted: var(--ww-surface-elevated);
