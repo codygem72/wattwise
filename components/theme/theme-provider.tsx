@@ -27,6 +27,11 @@ function applyThemeToDocument(theme: WattWiseTheme) {
   root.classList.toggle("light", theme === "light");
 }
 
+function writeThemeCookie(theme: WattWiseTheme) {
+  if (typeof document === "undefined") return;
+  document.cookie = `${THEME_STORAGE_KEY}=${theme}; path=/; max-age=31536000; samesite=lax`;
+}
+
 function readInitialTheme(): WattWiseTheme {
   if (typeof window === "undefined") return "light";
   try {
@@ -62,12 +67,9 @@ function subscribeTheme(listener: () => void): () => void {
   };
 }
 
-function getServerThemeSnapshot(): WattWiseTheme {
-  return "light";
-}
-
 function commitTheme(nextTheme: WattWiseTheme) {
   applyThemeToDocument(nextTheme);
+  writeThemeCookie(nextTheme);
   try {
     window.localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
   } catch {
@@ -281,15 +283,26 @@ function transitionThemeWithInkWipe(
   }
 }
 
-export function ThemeProvider({ children }: { children: React.ReactNode }) {
+export function ThemeProvider({
+  children,
+  initialTheme = "light",
+}: {
+  children: React.ReactNode;
+  initialTheme?: WattWiseTheme;
+}) {
+  const getServerSnapshot = React.useCallback(
+    () => initialTheme,
+    [initialTheme],
+  );
   const theme = React.useSyncExternalStore(
     subscribeTheme,
     readInitialTheme,
-    getServerThemeSnapshot,
+    getServerSnapshot,
   );
 
   React.useEffect(() => {
     applyThemeToDocument(theme);
+    writeThemeCookie(theme);
   }, [theme]);
 
   const setTheme = React.useCallback(

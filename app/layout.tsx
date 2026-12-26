@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
+import { cookies } from "next/headers";
 import { ClerkThemedProvider } from "@/components/theme/clerk-themed-provider";
-import { ThemeProvider } from "@/components/theme/theme-provider";
+import {
+  ThemeProvider,
+  type WattWiseTheme,
+} from "@/components/theme/theme-provider";
 import { ToastProvider } from "@/components/ui/toast";
 import { isClerkPublicConfigured } from "@/lib/auth/clerk-config";
 import "./globals.css";
@@ -21,22 +25,26 @@ export const metadata: Metadata = {
     "Analyze electricity bills, track daily kWh consumption, detect explainable usage anomalies, forecast future demand, and estimate tariff costs.",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   const clerkEnabled = isClerkPublicConfigured();
+  const cookieStore = await cookies();
+  const cookieTheme = cookieStore.get("wattwise-theme")?.value;
+  const initialTheme: WattWiseTheme =
+    cookieTheme === "dark" ? "dark" : "light";
 
   return (
     <html
       lang="en"
-      data-theme="light"
-      className={`${inter.variable} light`}
+      data-theme={initialTheme}
+      className={`${inter.variable} ${initialTheme}`}
       suppressHydrationWarning
     >
       <body className="min-h-screen bg-[var(--background)] font-sans text-[var(--foreground)] antialiased">
-        <ThemeProvider>
+        <ThemeProvider initialTheme={initialTheme}>
           <ClerkThemedProvider enabled={clerkEnabled}>
             <ToastProvider>{children}</ToastProvider>
           </ClerkThemedProvider>

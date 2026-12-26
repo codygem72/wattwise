@@ -52,7 +52,7 @@ export function NumberOdometer({ value, className }: NumberOdometerProps) {
           }
 
           const target = Number(char);
-          const staggerMs = digitCounter * 26;
+          const staggerMs = digitCounter * 42;
           digitCounter += 1;
           const displayRow = settled ? target : 0;
 
@@ -67,7 +67,7 @@ export function NumberOdometer({ value, className }: NumberOdometerProps) {
                   transform: `translateY(-${displayRow * 10}%)`,
                   transition: prefersReducedMotion()
                     ? "none"
-                    : `transform 320ms cubic-bezier(0.22, 1, 0.36, 1) ${staggerMs}ms`,
+                    : `transform 680ms cubic-bezier(0.22, 1, 0.36, 1) ${staggerMs}ms`,
                   willChange: "transform",
                 }}
               >
@@ -101,7 +101,7 @@ export interface TextDecodeProps {
 export function TextDecode({
   text,
   className,
-  durationMs = 260,
+  durationMs = 720,
 }: TextDecodeProps) {
   const reduced = prefersReducedMotion();
   const [rendered, setRendered] = React.useState(text);
@@ -111,7 +111,7 @@ export function TextDecode({
       return;
     }
 
-    const totalFrames = Math.max(6, Math.round(durationMs / 24));
+    const totalFrames = Math.max(10, Math.round(durationMs / 36));
     let frame = 0;
     let timerId = 0;
 
@@ -134,13 +134,13 @@ export function TextDecode({
       setRendered(next);
 
       if (frame < totalFrames) {
-        timerId = window.setTimeout(tick, 24);
+        timerId = window.setTimeout(tick, 36);
       } else {
         setRendered(text);
       }
     };
 
-    timerId = window.setTimeout(tick, 16);
+    timerId = window.setTimeout(tick, 24);
     return () => window.clearTimeout(timerId);
   }, [text, durationMs, reduced]);
 
