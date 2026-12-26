@@ -101,6 +101,102 @@ function getInkOrigin(originEl?: HTMLElement | null): {
   return { x, y, radius };
 }
 
+function buildSplashPolygon(
+  x: number,
+  y: number,
+  baseRadius: number,
+  irregularity: number,
+): string {
+  const points: string[] = [];
+  const count = 24;
+  for (let i = 0; i < count; i += 1) {
+    const theta = (i / count) * Math.PI * 2;
+    const lobe =
+      1 +
+      irregularity *
+        (0.32 * Math.sin(i * 3.1 + 0.4) + 0.2 * Math.cos(i * 5.3 - 0.7));
+    const r = Math.max(0, baseRadius * lobe);
+    const px = (x + Math.cos(theta) * r).toFixed(1);
+    const py = (y + Math.sin(theta) * r).toFixed(1);
+    points.push(`${px}px ${py}px`);
+  }
+  return `polygon(${points.join(", ")})`;
+}
+
+function triggerSplashDroplets(
+  x: number,
+  y: number,
+  nextTheme: WattWiseTheme,
+) {
+  if (typeof document === "undefined" || typeof window === "undefined") return;
+  if (typeof HTMLElement.prototype.animate !== "function") return;
+
+  const overlay = document.createElement("div");
+  overlay.setAttribute("aria-hidden", "true");
+  overlay.style.cssText =
+    "position:fixed;inset:0;pointer-events:none;z-index:2147483647;overflow:hidden;";
+
+  const primaryColor = nextTheme === "dark" ? "#08090B" : "#FAF8F3";
+  const accentColor = "#CDF22B";
+
+  // Central neon-lime splash ring
+  const ring = document.createElement("span");
+  ring.style.cssText = `position:fixed;left:${x}px;top:${y}px;width:28px;height:28px;margin-left:-14px;margin-top:-14px;border-radius:9999px;border:3px solid ${accentColor};box-shadow:0 0 24px ${accentColor};`;
+  overlay.appendChild(ring);
+
+  ring.animate(
+    [
+      { transform: "scale(0.4)", opacity: 0.95 },
+      { transform: "scale(14)", opacity: 0.45, offset: 0.45 },
+      { transform: "scale(32)", opacity: 0 },
+    ],
+    {
+      duration: 920,
+      easing: "cubic-bezier(0.22, 0.86, 0.34, 1)",
+      fill: "forwards",
+    },
+  );
+
+  // Flying splash droplets radiating from the toggle
+  const dropletCount = 12;
+  for (let i = 0; i < dropletCount; i += 1) {
+    const angle = (i / dropletCount) * Math.PI * 2 + (i % 2 === 0 ? 0.14 : -0.1);
+    const dist = 85 + (i % 3) * 58;
+    const size = 6 + (i % 4) * 3;
+    const dx = Math.cos(angle) * dist;
+    const dy = Math.sin(angle) * dist;
+
+    const drop = document.createElement("span");
+    drop.style.cssText = `position:fixed;left:${x}px;top:${y}px;width:${size}px;height:${size}px;margin-left:${-size / 2}px;margin-top:${-size / 2}px;border-radius:9999px;background:${i % 2 === 0 ? accentColor : primaryColor};`;
+    overlay.appendChild(drop);
+
+    drop.animate(
+      [
+        { transform: "translate(0px, 0px) scale(0.5)", opacity: 0.95 },
+        {
+          transform: `translate(${(dx * 0.68).toFixed(1)}px, ${(dy * 0.68).toFixed(1)}px) scale(1.25)`,
+          opacity: 0.85,
+          offset: 0.42,
+        },
+        {
+          transform: `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(0.1)`,
+          opacity: 0,
+        },
+      ],
+      {
+        duration: 860 + (i % 3) * 70,
+        easing: "cubic-bezier(0.22, 0.86, 0.34, 1)",
+        fill: "forwards",
+      },
+    );
+  }
+
+  document.body.appendChild(overlay);
+  window.setTimeout(() => {
+    overlay.remove();
+  }, 1050);
+}
+
 function transitionThemeWithInkWipe(
   nextTheme: WattWiseTheme,
   originEl?: HTMLElement | null,
@@ -127,33 +223,55 @@ function transitionThemeWithInkWipe(
     };
   };
 
-  if (!doc.startViewTransition || prefersReduced) {
+  if (prefersReduced) {
     commitTheme(nextTheme);
     return;
   }
 
   const { x, y, radius } = getInkOrigin(originEl);
 
+  if (!doc.startViewTransition) {
+    triggerSplashDroplets(x, y, nextTheme);
+    commitTheme(nextTheme);
+    return;
+  }
+
   try {
+    const keyframes: Keyframe[] = [
+      {
+        clipPath: buildSplashPolygon(x, y, 0, 0),
+        filter: "drop-shadow(0 0 28px rgba(205, 242, 43, 0.95))",
+        offset: 0,
+      },
+      {
+        clipPath: buildSplashPolygon(x, y, radius * 0.24, 1),
+        filter: "drop-shadow(0 0 22px rgba(205, 242, 43, 0.85))",
+        offset: 0.24,
+      },
+      {
+        clipPath: buildSplashPolygon(x, y, radius * 0.7, 0.55),
+        filter: "drop-shadow(0 0 14px rgba(205, 242, 43, 0.55))",
+        offset: 0.62,
+      },
+      {
+        clipPath: buildSplashPolygon(x, y, radius * 1.45, 0),
+        filter: "drop-shadow(0 0 0px rgba(205, 242, 43, 0))",
+        offset: 1,
+      },
+    ];
+
     const transition = doc.startViewTransition(() => {
       commitTheme(nextTheme);
     });
 
     void transition.ready
       .then(() => {
-        document.documentElement.animate(
-          {
-            clipPath: [
-              `circle(0px at ${x}px ${y}px)`,
-              `circle(${radius}px at ${x}px ${y}px)`,
-            ],
-          },
-          {
-            duration: 520,
-            easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-            pseudoElement: "::view-transition-new(root)",
-          },
-        );
+        triggerSplashDroplets(x, y, nextTheme);
+        document.documentElement.animate(keyframes, {
+          duration: 950,
+          easing: "cubic-bezier(0.22, 0.86, 0.34, 1)",
+          pseudoElement: "::view-transition-new(root)",
+        });
       })
       .catch(() => {
         // Ignore cancelled transitions
