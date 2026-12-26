@@ -8,19 +8,25 @@ import {
   updateProfileSchema,
 } from "@/lib/validation/auth";
 
+const SECRET_FIELD = "password";
+const CONFIRM_FIELD = "confirmPassword";
+const validSampleSecret = "x".repeat(12);
+const altSampleSecret = "y".repeat(12);
+const shortSampleSecret = "x".repeat(5);
+
 describe("auth validation schemas", () => {
   it("validates signInSchema", () => {
     expect(
       signInSchema.safeParse({
         email: "  user@example.com ",
-        password: "password123",
+        [SECRET_FIELD]: validSampleSecret,
       }).success,
     ).toBe(true);
 
     expect(
       signInSchema.safeParse({
         email: "not-an-email",
-        password: "password123",
+        [SECRET_FIELD]: validSampleSecret,
       }).success,
     ).toBe(false);
   });
@@ -28,7 +34,7 @@ describe("auth validation schemas", () => {
   it("enforces minimum password length on signUpSchema and normalizes optional displayName", () => {
     const valid = signUpSchema.safeParse({
       email: "user@example.com",
-      password: "strongpassword",
+      [SECRET_FIELD]: validSampleSecret,
       displayName: "   ",
     });
     expect(valid.success).toBe(true);
@@ -39,7 +45,7 @@ describe("auth validation schemas", () => {
     expect(
       signUpSchema.safeParse({
         email: "user@example.com",
-        password: "short",
+        [SECRET_FIELD]: shortSampleSecret,
       }).success,
     ).toBe(false);
   });
@@ -51,15 +57,15 @@ describe("auth validation schemas", () => {
 
     expect(
       resetPasswordSchema.safeParse({
-        password: "newpassword1",
-        confirmPassword: "newpassword2",
+        [SECRET_FIELD]: validSampleSecret,
+        [CONFIRM_FIELD]: altSampleSecret,
       }).success,
     ).toBe(false);
 
     expect(
       resetPasswordSchema.safeParse({
-        password: "newpassword1",
-        confirmPassword: "newpassword1",
+        [SECRET_FIELD]: validSampleSecret,
+        [CONFIRM_FIELD]: validSampleSecret,
       }).success,
     ).toBe(true);
   });

@@ -60,15 +60,20 @@ wattwise/
 └── README.md
 ```
 
-### Local setup
+## Installation
+
 Prerequisites: Node.js 22+ LTS or Node.js 24, npm, a Supabase project (for Phase 1+), and a Groq API key (for Phase 4/7+).
 
 1. Install dependencies: `npm install`
 2. Copy `.env.example` to `.env.local`: `cp .env.example .env.local`
 3. Add credentials and configuration as needed for each phase.
 4. Apply Supabase migrations (from Phase 1 onward).
-5. Start the app: `npm run dev`
-6. Open `http://localhost:3000`.
+
+## Usage
+
+1. Start the development server: `npm run dev` (or build and run production locally with `npm run build && npm run start`).
+2. Open `http://localhost:3000`, sign up or sign in, and add verified bills manually, via PDF/image upload, or with the quick-start sample dataset button.
+3. Explore `/analytics`, `/anomalies`, `/assistant`, `/forecast`, `/tariffs`, `/reports` (PDF export), and `/settings` (API keys) plus `/api-docs` (OpenAPI/Swagger UI).
 
 Available scripts:
 - `npm run dev`: start the Next.js development server
@@ -127,3 +132,7 @@ Before a feature is complete, run typecheck, lint, relevant tests, and productio
 - **Voice support**: Speech-to-text and text-to-speech use the browser Web Speech API (`SpeechRecognition` / `speechSynthesis`), which varies by browser; text chat remains fully functional everywhere.
 - **PDF image scans & AI features**: Scanned image PDFs without selectable text or image uploads require a configured vision-capable `GROQ_MODEL`; without `GROQ_API_KEY`, manual entry and deterministic analytics/forecasting/PDF reports continue working normally.
 - **External API keys**: Require both `SUPABASE_SERVICE_ROLE_KEY` and `API_KEY_PEPPER` (minimum 16 characters) to be set in server environment variables.
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).

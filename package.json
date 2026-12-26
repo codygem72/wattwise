@@ -1,6 +1,9 @@
 {
   "name": "wattwise",
   "version": "0.1.0",
+  "description": "Electricity bill analysis, deterministic consumption anomaly detection, forecasting, configurable tariffs, PDF reports, and AI assistant.",
+  "license": "MIT",
+  "author": "WattWise Contributors",
   "private": true,
   "scripts": {
     "dev": "next dev --webpack",
