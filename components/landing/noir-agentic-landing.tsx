@@ -654,12 +654,12 @@ function useAgentBuildController(reducedMotion: boolean): BuildController {
     return () => window.cancelAnimationFrame(raf);
   }, [reducedMotion, store]);
 
-  // Single-pass 60-120fps Hero assembly (~1.1s so Hero & DISPATCH settle briskly)
+  // Single-pass 60-120fps Hero assembly (~850ms so Hero & DISPATCH settle briskly)
   React.useEffect(() => {
     if (reducedMotion || typeof window === "undefined") return;
     let raf = 0;
     let start: number | null = null;
-    const duration = 1100;
+    const duration = 850;
 
     const tick = (now: number) => {
       if (start === null) start = now;
