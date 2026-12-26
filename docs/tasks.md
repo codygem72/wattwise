@@ -155,7 +155,7 @@ A phase is complete only when its acceptance criteria and tests pass.
 - [x] Review upload and AI abuse cases.
 - [x] Confirm no secrets in Git or client bundle.
 - [ ] Configure Vercel and production Supabase settings.
-- [ ] Apply production migrations.
+- [x] Apply production migrations.
 - [ ] Verify deployed auth, bill flow, analytics, assistant, and API.
 - [x] Update README with deployment instructions and known limitations.
 

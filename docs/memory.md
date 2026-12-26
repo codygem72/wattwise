@@ -53,7 +53,7 @@ This file is the persistent, concise context for coding agents. Update it when a
 - Only verified bill records feed primary analytics unless a screen explicitly labels draft/unverified data.
 
 ## Current implementation status
-Phases 0 through 12 and all local Phase 13 QA, security, header hardening, secret-hygiene, documentation, and production build checks are complete. Only live cloud environment steps (configuring Vercel + Supabase production settings, applying migrations `0001`–`0008`, and verifying the live deployed app with real credentials) remain pending `.env.local` / production secrets.
+Phases 0 through 12, local Phase 13 QA/security/build checks, SQL migrations (`0001`–`0008` in Supabase), public GitHub push (`https://github.com/codygem72/wattwise`), and Vercel production deployment (`https://wattwise-amber.vercel.app`) are complete. Final step remaining: add production Auth Redirect URLs in Supabase Dashboard (`https://wattwise-amber.vercel.app/auth/callback`, `/reset-password`), rotate any keys previously shown in screenshots, and complete interactive browser smoke testing on the live deployment.
 
 - Repository initialization: complete (Next.js 16.5.3 App Router, TypeScript, Tailwind CSS v4, shadcn/ui conventions, Vitest, ESLint, `.env.example`, `lib/env.ts`, responsive `AppShell`)
 - Authentication/database: complete (browser/server/service Supabase clients with safe config boundaries, `proxy.ts` + `(protected)/layout.tsx` route protection, login/signup/forgot-password/reset-password/callback/signout flows, `202612260001_profiles.sql` migration with strict RLS, `/api/v1/profile` + `/settings` account basics)
