@@ -942,12 +942,27 @@ export function NoirAgenticLanding({
         smoothScrollRafRef.current = 0;
       }
     };
+    const cancelOnKey = (event: KeyboardEvent) => {
+      if (
+        event.key === "ArrowUp" ||
+        event.key === "ArrowDown" ||
+        event.key === "PageUp" ||
+        event.key === "PageDown" ||
+        event.key === "Home" ||
+        event.key === "End" ||
+        event.key === " "
+      ) {
+        cancelNavScroll();
+      }
+    };
     window.addEventListener("wheel", cancelNavScroll, { passive: true });
     window.addEventListener("touchstart", cancelNavScroll, { passive: true });
+    window.addEventListener("keydown", cancelOnKey, { passive: true });
     return () => {
       cancelNavScroll();
       window.removeEventListener("wheel", cancelNavScroll);
       window.removeEventListener("touchstart", cancelNavScroll);
+      window.removeEventListener("keydown", cancelOnKey);
     };
   }, []);
 
@@ -956,13 +971,18 @@ export function NoirAgenticLanding({
     const target = document.getElementById(sectionId);
     if (!target) return;
 
-    const targetTop = Math.max(
+    const maxScroll = Math.max(
+      0,
+      (document.documentElement?.scrollHeight ?? 0) - window.innerHeight,
+    );
+    const rawTarget = Math.max(
       0,
       target.getBoundingClientRect().top + window.scrollY - 96,
     );
+    const targetTop = maxScroll > 0 ? Math.min(maxScroll, rawTarget) : rawTarget;
 
     if (reducedMotion || typeof window.requestAnimationFrame !== "function") {
-      window.scrollTo({ top: targetTop, behavior: "auto" });
+      window.scrollTo({ top: targetTop, behavior: "instant" });
       return;
     }
 
@@ -975,16 +995,19 @@ export function NoirAgenticLanding({
     const distance = targetTop - startY;
     if (Math.abs(distance) < 4) return;
 
-    const duration = 680;
+    const duration = Math.min(1050, Math.max(520, 420 + Math.abs(distance) * 0.24));
     let startTime: number | null = null;
 
     const step = (now: number) => {
       if (startTime === null) startTime = now;
       const elapsed = now - startTime;
       const t = clamp01(elapsed / duration);
+      // Quintic ease-in-out for silky acceleration and gentle deceleration
       const eased =
-        t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-      window.scrollTo(0, startY + distance * eased);
+        t < 0.5
+          ? 16 * t * t * t * t * t
+          : 1 - Math.pow(-2 * t + 2, 5) / 2;
+      window.scrollTo({ top: startY + distance * eased, behavior: "instant" });
       if (t < 1) {
         smoothScrollRafRef.current = window.requestAnimationFrame(step);
       } else {

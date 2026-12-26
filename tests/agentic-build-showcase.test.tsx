@@ -183,4 +183,71 @@ describe("NoirAgenticLanding", () => {
     expect(document.querySelectorAll("[data-agent-wireframe]")).toHaveLength(0);
     expect(screen.getByRole("link", { name: /open workspace/i })).toBeTruthy();
   });
+
+  it("animates smooth button-triggered section scroll using instant per-frame updates clamped to max scroll", () => {
+    let nowMs = 0;
+    const rafQueue = new Map<number, FrameRequestCallback>();
+    let nextRafId = 1;
+
+    window.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
+      const id = nextRafId++;
+      rafQueue.set(id, cb);
+      return id;
+    });
+    window.cancelAnimationFrame = vi.fn((id: number) => {
+      rafQueue.delete(id);
+    });
+
+    const flushRafAt = (targetMs: number) => {
+      nowMs = targetMs;
+      const pending = Array.from(rafQueue.entries());
+      rafQueue.clear();
+      pending.forEach(([, cb]) => cb(nowMs));
+    };
+
+    const scrollToSpy = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => {});
+
+    Object.defineProperty(window, "innerHeight", {
+      configurable: true,
+      value: 900,
+    });
+    Object.defineProperty(window, "scrollY", {
+      configurable: true,
+      value: 0,
+    });
+    Object.defineProperty(document.documentElement, "scrollHeight", {
+      configurable: true,
+      value: 2500,
+    });
+
+    render(<NoirAgenticLanding isAuthenticated={false} />);
+
+    const accessEl = document.getElementById("access");
+    expect(accessEl).toBeTruthy();
+    vi.spyOn(accessEl!, "getBoundingClientRect").mockReturnValue({
+      top: 2200,
+      bottom: 2600,
+      left: 0,
+      right: 900,
+      width: 900,
+      height: 400,
+      x: 0,
+      y: 2200,
+      toJSON: () => ({}),
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Access" }));
+
+    act(() => flushRafAt(16));
+    act(() => flushRafAt(450));
+    act(() => flushRafAt(1200));
+
+    expect(scrollToSpy).toHaveBeenCalled();
+    const calls = scrollToSpy.mock.calls.map((c) => c[0] as ScrollToOptions);
+    expect(calls.every((arg) => arg.behavior === "instant")).toBe(true);
+    // Max scroll is 2500 - 900 = 1600, never overshoots past bottom
+    expect(calls[calls.length - 1]?.top).toBe(1600);
+  });
 });
