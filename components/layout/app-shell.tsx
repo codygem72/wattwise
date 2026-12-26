@@ -19,6 +19,7 @@ import {
   Zap,
 } from "lucide-react";
 import { SignOutButton } from "@/components/auth/sign-out-button";
+import { AUTH_REDIRECT_STATE_KEY } from "@/components/auth/clerk-auth-frame";
 import { ThemeToggle } from "@/components/theme/theme-provider";
 import { Button } from "@/components/ui/button";
 import { TextDecode } from "@/components/ui/motion";
@@ -86,6 +87,14 @@ export function AppShell({
   const currentHref = activeHref ?? pathname ?? "/dashboard";
   const [mobileNavOpen, setMobileNavOpen] = React.useState(false);
   const toggleButtonRef = React.useRef<HTMLButtonElement>(null);
+
+  React.useEffect(() => {
+    try {
+      window.sessionStorage.removeItem(AUTH_REDIRECT_STATE_KEY);
+    } catch {
+      // Ignore storage access errors
+    }
+  }, []);
 
   React.useEffect(() => {
     if (!mobileNavOpen) return;

@@ -1,8 +1,10 @@
 import * as React from "react";
-import { act, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockReplace = vi.fn();
+const mockGetToken = vi.fn<() => Promise<string | null>>();
+const mockSignOut = vi.fn<() => Promise<void>>();
 let mockAuthState = { isLoaded: true, isSignedIn: false };
 let mockClerkStatus: "loading" | "ready" | "error" = "ready";
 let mockClerkLoaded = true;
@@ -22,7 +24,13 @@ vi.mock("@clerk/nextjs", () => ({
     mockClerkLoaded && mockClerkStatus === "ready" ? <>{children}</> : null,
   ClerkFailed: ({ children }: { children: React.ReactNode }) =>
     mockClerkStatus === "error" ? <>{children}</> : null,
-  useAuth: () => mockAuthState,
+  useAuth: () => ({
+    ...mockAuthState,
+    getToken: mockGetToken,
+  }),
+  useClerk: () => ({
+    signOut: mockSignOut,
+  }),
   SignIn: ({
     fallback,
     fallbackRedirectUrl,
@@ -40,6 +48,7 @@ vi.mock("@clerk/nextjs", () => ({
 }));
 
 import {
+  AUTH_REDIRECT_STATE_KEY,
   ClerkLoadingPlaceholder,
   ClerkSignInClient,
   ClerkSignUpClient,
@@ -48,13 +57,17 @@ import {
 describe("ClerkAuthFrame fallback & redirect behavior", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
     mockAuthState = { isLoaded: true, isSignedIn: false };
     mockClerkStatus = "ready";
     mockClerkLoaded = true;
     mockSearchRedirect = null;
+    mockGetToken.mockResolvedValue("fresh-clerk-jwt");
+    mockSignOut.mockResolvedValue(undefined);
   });
 
   afterEach(() => {
+    cleanup();
     vi.useRealTimers();
   });
 
@@ -92,12 +105,16 @@ describe("ClerkAuthFrame fallback & redirect behavior", () => {
     expect(screen.getByRole("link", { name: "Back to home" })).toBeTruthy();
   });
 
-  it("redirects immediately with visible status card when user already has an active Clerk session", () => {
+  it("syncs fresh session token via getToken() before redirecting signed-in users", async () => {
     mockAuthState = { isLoaded: true, isSignedIn: true };
     mockSearchRedirect = "/analytics";
     render(<ClerkSignInClient />);
 
-    expect(mockReplace).toHaveBeenCalledWith("/analytics");
+    await waitFor(() => {
+      expect(mockGetToken).toHaveBeenCalledTimes(1);
+      expect(mockReplace).toHaveBeenCalledWith("/analytics");
+    });
+
     expect(
       screen.getByText("Session verified — opening dashboard"),
     ).toBeTruthy();
@@ -106,5 +123,32 @@ describe("ClerkAuthFrame fallback & redirect behavior", () => {
         .getByRole("link", { name: /Continue to Dashboard/i })
         .getAttribute("href"),
     ).toBe("/analytics");
+  });
+
+  it("breaks infinite /login <-> /dashboard bounce loops and allows clean session reset", async () => {
+    mockAuthState = { isLoaded: true, isSignedIn: true };
+    mockSearchRedirect = "/dashboard";
+    window.sessionStorage.setItem(
+      AUTH_REDIRECT_STATE_KEY,
+      JSON.stringify({ ts: Date.now(), count: 1 }),
+    );
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify({ ok: true }), { status: 200 }),
+    );
+
+    render(<ClerkSignInClient />);
+
+    expect(
+      screen.getByText("Browser session needs a fresh sign-in"),
+    ).toBeTruthy();
+    expect(mockReplace).not.toHaveBeenCalled();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Reset & Sign In Fresh/i }),
+    );
+
+    await waitFor(() => {
+      expect(mockSignOut).toHaveBeenCalledTimes(1);
+    });
   });
 });

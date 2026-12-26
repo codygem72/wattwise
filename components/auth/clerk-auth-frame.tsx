@@ -9,10 +9,77 @@ import {
   SignIn,
   SignUp,
   useAuth,
+  useClerk,
 } from "@clerk/nextjs";
-import { AlertCircle, ArrowRight, Loader2, RefreshCw } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowRight,
+  Loader2,
+  LogOut,
+  RefreshCw,
+} from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { sanitizeRedirectPath } from "@/lib/validation/auth";
+
+export const AUTH_REDIRECT_STATE_KEY = "ww_auth_redirect_state";
+const AUTH_REDIRECT_WINDOW_MS = 15_000;
+
+interface RedirectAttemptState {
+  ts: number;
+  count: number;
+}
+
+function readRedirectAttempts(): RedirectAttemptState {
+  if (typeof window === "undefined") return { ts: 0, count: 0 };
+  try {
+    const raw = window.sessionStorage.getItem(AUTH_REDIRECT_STATE_KEY);
+    if (!raw) return { ts: 0, count: 0 };
+    const parsed = JSON.parse(raw) as Partial<RedirectAttemptState>;
+    if (
+      typeof parsed.ts === "number" &&
+      typeof parsed.count === "number" &&
+      Date.now() - parsed.ts <= AUTH_REDIRECT_WINDOW_MS
+    ) {
+      return { ts: parsed.ts, count: parsed.count };
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return { ts: 0, count: 0 };
+}
+
+function writeRedirectAttempts(count: number): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (count <= 0) {
+      window.sessionStorage.removeItem(AUTH_REDIRECT_STATE_KEY);
+    } else {
+      window.sessionStorage.setItem(
+        AUTH_REDIRECT_STATE_KEY,
+        JSON.stringify({ ts: Date.now(), count }),
+      );
+    }
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
+function navigateToTarget(
+  targetUrl: string,
+  routerReplace: (url: string) => void,
+): void {
+  if (
+    typeof window !== "undefined" &&
+    typeof navigator !== "undefined" &&
+    !navigator.userAgent.toLowerCase().includes("jsdom")
+  ) {
+    // Full document navigation guarantees the newly synced __session cookie reaches proxy.ts
+    // and bypasses any stale 307 redirect cached by Next.js App Router.
+    window.location.assign(targetUrl);
+    return;
+  }
+  routerReplace(targetUrl);
+}
 
 export function ClerkLoadingPlaceholder() {
   const [slowLoad, setSlowLoad] = React.useState(false);
@@ -171,18 +238,164 @@ function ClerkRedirectingCard({ href }: { href: string }) {
           Session verified — opening dashboard
         </p>
         <p className="text-xs text-[var(--ww-text-muted)]">
-          Redirecting you to your WattWise telemetry workspace...
+          Syncing authentication cookie and loading your workspace...
         </p>
       </div>
-      <Link
+      <a
         href={href}
         className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[var(--primary)] px-4 text-xs font-semibold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--ww-lime-hover)]"
       >
         <span>Continue to Dashboard</span>
         <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-      </Link>
+      </a>
     </div>
   );
+}
+
+function ClerkSessionSyncIssueCard({
+  href,
+  resetting,
+  onResetSession,
+  onRetrySync,
+}: {
+  href: string;
+  resetting: boolean;
+  onResetSession: () => void;
+  onRetrySync: () => void;
+}) {
+  return (
+    <div
+      role="alert"
+      className="w-full max-w-md space-y-4 rounded-xl border border-[var(--ww-warning)]/40 bg-[var(--ww-surface)] p-6 text-left shadow-sm"
+    >
+      <div className="flex items-start gap-2.5">
+        <AlertCircle
+          className="mt-0.5 h-4 w-4 shrink-0 text-[var(--ww-warning)]"
+          aria-hidden="true"
+        />
+        <div className="space-y-1">
+          <p className="text-sm font-semibold text-[var(--ww-text)]">
+            Browser session needs a fresh sign-in
+          </p>
+          <p className="text-xs leading-relaxed text-[var(--ww-text-muted)]">
+            Your browser reported a signed-in Clerk session, but the server
+            cookie was missing or expired (common when Safari&apos;s cross-site
+            tracking shield blocks <code>clerk.accounts.dev</code>). Resetting
+            your session will let you sign in cleanly.
+          </p>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          disabled={resetting}
+          onClick={onResetSession}
+          className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[var(--primary)] px-3.5 text-xs font-semibold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--ww-lime-hover)] disabled:opacity-60"
+        >
+          <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{resetting ? "Resetting..." : "Reset & Sign In Fresh"}</span>
+        </button>
+        <button
+          type="button"
+          disabled={resetting}
+          onClick={onRetrySync}
+          className="inline-flex h-9 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-3 text-xs font-medium text-[var(--ww-text)] hover:bg-[var(--ww-surface-hover)]"
+        >
+          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Retry Dashboard</span>
+        </button>
+        <a
+          href={href}
+          className="inline-flex h-9 items-center px-2 text-xs text-[var(--ww-text-muted)] hover:text-[var(--ww-text)]"
+        >
+          Open directly
+        </a>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Syncs Clerk's __session cookie via getToken() before redirecting signed-in users
+ * to a protected route, and breaks out of redirect loops if the server still rejects the cookie.
+ */
+function useClerkSessionRedirect(redirectTo: string) {
+  const router = useRouter();
+  const { isLoaded, isSignedIn, getToken } = useAuth();
+  const clerk = useClerk();
+  const [loopBlocked, setLoopBlocked] = React.useState(false);
+  const [resetting, setResetting] = React.useState(false);
+  const attemptedRef = React.useRef(false);
+
+  const syncAndNavigate = React.useCallback(
+    async (forceAttempt = false) => {
+      if (!isLoaded || !isSignedIn) return;
+
+      const currentAttempts = forceAttempt
+        ? { ts: 0, count: 0 }
+        : readRedirectAttempts();
+
+      if (!forceAttempt && currentAttempts.count >= 1) {
+        setLoopBlocked(true);
+        return;
+      }
+
+      writeRedirectAttempts(1);
+      setLoopBlocked(false);
+
+      try {
+        if (typeof getToken === "function") {
+          const token = await getToken({ skipCache: true });
+          if (!token) {
+            setLoopBlocked(true);
+            return;
+          }
+        }
+      } catch {
+        setLoopBlocked(true);
+        return;
+      }
+
+      navigateToTarget(redirectTo, (url) => router.replace(url));
+    },
+    [getToken, isLoaded, isSignedIn, redirectTo, router],
+  );
+
+  React.useEffect(() => {
+    if (!isLoaded || !isSignedIn || attemptedRef.current) return;
+    attemptedRef.current = true;
+    void syncAndNavigate(false);
+  }, [isLoaded, isSignedIn, syncAndNavigate]);
+
+  const handleResetSession = React.useCallback(async () => {
+    setResetting(true);
+    writeRedirectAttempts(0);
+    try {
+      await fetch("/auth/signout", { method: "POST", credentials: "include" }).catch(
+        () => undefined,
+      );
+      if (typeof clerk?.signOut === "function") {
+        await clerk.signOut({ redirectUrl: "/login" });
+        return;
+      }
+    } catch {
+      // Fall through to reload /login cleanly
+    } finally {
+      setResetting(false);
+      setLoopBlocked(false);
+    }
+    navigateToTarget("/login", (url) => router.replace(url));
+  }, [clerk, router]);
+
+  return {
+    isLoaded,
+    isSignedIn,
+    loopBlocked,
+    resetting,
+    handleResetSession: () => void handleResetSession(),
+    handleRetrySync: () => void syncAndNavigate(true),
+  };
 }
 
 /**
@@ -197,24 +410,26 @@ export function ClerkAuthFrame({ children }: { children: React.ReactNode }) {
 }
 
 export function ClerkSignInClient() {
-  const router = useRouter();
   const searchParams = useSearchParams();
-  const { isLoaded, isSignedIn } = useAuth();
   const redirectTo = sanitizeRedirectPath(
     searchParams.get("redirectTo") ?? undefined,
     "/dashboard",
   );
+  const sessionState = useClerkSessionRedirect(redirectTo);
 
-  React.useEffect(() => {
-    if (isLoaded && isSignedIn) {
-      router.replace(redirectTo);
-    }
-  }, [isLoaded, isSignedIn, redirectTo, router]);
-
-  if (isLoaded && isSignedIn) {
+  if (sessionState.isLoaded && sessionState.isSignedIn) {
     return (
       <ClerkAuthFrame>
-        <ClerkRedirectingCard href={redirectTo} />
+        {sessionState.loopBlocked ? (
+          <ClerkSessionSyncIssueCard
+            href={redirectTo}
+            resetting={sessionState.resetting}
+            onResetSession={sessionState.handleResetSession}
+            onRetrySync={sessionState.handleRetrySync}
+          />
+        ) : (
+          <ClerkRedirectingCard href={redirectTo} />
+        )}
       </ClerkAuthFrame>
     );
   }
@@ -232,19 +447,21 @@ export function ClerkSignInClient() {
 }
 
 export function ClerkSignUpClient() {
-  const router = useRouter();
-  const { isLoaded, isSignedIn } = useAuth();
+  const sessionState = useClerkSessionRedirect("/dashboard");
 
-  React.useEffect(() => {
-    if (isLoaded && isSignedIn) {
-      router.replace("/dashboard");
-    }
-  }, [isLoaded, isSignedIn, router]);
-
-  if (isLoaded && isSignedIn) {
+  if (sessionState.isLoaded && sessionState.isSignedIn) {
     return (
       <ClerkAuthFrame>
-        <ClerkRedirectingCard href="/dashboard" />
+        {sessionState.loopBlocked ? (
+          <ClerkSessionSyncIssueCard
+            href="/dashboard"
+            resetting={sessionState.resetting}
+            onResetSession={sessionState.handleResetSession}
+            onRetrySync={sessionState.handleRetrySync}
+          />
+        ) : (
+          <ClerkRedirectingCard href="/dashboard" />
+        )}
       </ClerkAuthFrame>
     );
   }
