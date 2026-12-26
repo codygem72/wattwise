@@ -346,6 +346,30 @@ function easeOutCubic(value: number): number {
   return 1 - Math.pow(1 - x, 3);
 }
 
+function cubicBezierAt(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  value: number,
+): number {
+  const t = clamp01(value);
+  if (t === 0 || t === 1) return t;
+  let lo = 0;
+  let hi = 1;
+  let u = t;
+  for (let i = 0; i < 12; i += 1) {
+    u = (lo + hi) * 0.5;
+    const inv = 1 - u;
+    const xu =
+      3 * inv * inv * u * x1 + 3 * inv * u * u * x2 + u * u * u;
+    if (xu < t) lo = u;
+    else hi = u;
+  }
+  const inv = 1 - u;
+  return 3 * inv * inv * u * y1 + 3 * inv * u * u * y2 + u * u * u;
+}
+
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * clamp01(t);
 }
@@ -371,17 +395,21 @@ function getReducedMotionServerSnapshot(): boolean {
 }
 
 interface BuildController {
-  reducedMotion: boolean;
-  allBuilt: boolean;
-  agents: readonly AgentIdentity[];
-  activeIdsByAgent: Record<number, string | null>;
-  getPlan: (id: string) => ElementBuildPlan;
-  subscribe: (
+  registerElement: (
     id: string,
-    getEl: () => HTMLElement | null,
-    isHero?: boolean,
+    el: HTMLElement | null,
+    isHero: boolean,
   ) => () => void;
-  getProgress: (id: string) => number;
+  subscribeListener: (id: string, listener: () => void) => () => void;
+  getSnapshot: (id: string) => string;
+  getServerSnapshot: () => string;
+  getPlan: (id: string) => ElementBuildPlan;
+  getAgent: (slot: 0 | 1 | 2 | 3) => AgentIdentity;
+  setReducedMotion: (reduced: boolean) => void;
+  setSeed: (seed: number) => void;
+  setHeroClock: (clock: number) => void;
+  recompute: (forceScrollCheck?: boolean) => void;
+  isAllBuilt: () => boolean;
 }
 
 const FALLBACK_PLAN: ElementBuildPlan = {
@@ -395,110 +423,94 @@ const FALLBACK_PLAN: ElementBuildPlan = {
   sweepEndY: 32,
 };
 
-/**
- * Central monotonic scroll & hero build orchestrator:
- * - Drives ~49 granular UI elements with a compact pool of 4 cursor agents.
- * - Randomized schedule (agent ownership, spread corner, cursor arcs) per load.
- * - Scroll elements begin building as they enter bottom of viewport and complete
- *   at or before crossing 60% up from bottom; bottom guard finishes final section.
- * - Permanently latches 100% completion and hides each cursor forever once done.
- */
-function useAgentBuildController(reducedMotion: boolean): BuildController {
-  const partsRef = React.useRef<
-    Map<
-      string,
-      {
-        getEl: () => HTMLElement | null;
-        isHero: boolean;
-        maxP: number;
-      }
-    >
-  >(new Map());
+const DONE_SNAPSHOT = "1|0|0";
 
-  const [buildSeed, setBuildSeed] = React.useState<number>(0);
-  const { agents, plans } = React.useMemo(
-    () => createRandomizedBuildMap(buildSeed),
-    [buildSeed],
-  );
+function createBuildStore(initialReducedMotion: boolean): BuildController {
+  let isReduced = initialReducedMotion;
+  let allCompleted = initialReducedMotion;
+  let heroClock = initialReducedMotion ? 1 : 0;
+  let buildSeed = 0;
+  let buildMap = createRandomizedBuildMap(0);
+  let lastViewportKey = "";
 
-  const [progressSnapshot, setProgressSnapshot] = React.useState<
-    Record<string, number>
-  >({});
-  const [heroClock, setHeroClock] = React.useState(reducedMotion ? 1 : 0);
-  const completedWebsiteRef = React.useRef(reducedMotion);
-  const [allCompletedState, setAllCompletedState] =
-    React.useState(reducedMotion);
-  const scheduleRecomputeRef = React.useRef<(() => void) | null>(null);
+  const parts = new Map<
+    string,
+    {
+      el: HTMLElement | null;
+      isHero: boolean;
+      maxP: number;
+      listeners: Set<() => void>;
+    }
+  >();
+  const snapshots = new Map<string, string>();
 
-  // Client-only non-monotonous seed initialization inside RAF (no hydration mismatch)
-  React.useEffect(() => {
-    if (reducedMotion || typeof window === "undefined") return;
-    const raf = window.requestAnimationFrame(() => {
-      const randVal =
-        typeof window.crypto?.getRandomValues === "function"
-          ? window.crypto.getRandomValues(new Uint32Array(1))[0]
-          : Math.floor(Math.random() * 0xffffffff);
-      setBuildSeed((randVal % 999983) + 1);
-    });
-    return () => window.cancelAnimationFrame(raf);
-  }, [reducedMotion]);
-
-  // Smooth initial Hero choreography (~2.15s)
-  React.useEffect(() => {
-    if (reducedMotion || typeof window === "undefined") return;
-    let raf = 0;
-    let start: number | null = null;
-    const duration = 2150;
-
-    const tick = (now: number) => {
-      if (start === null) start = now;
-      const t = clamp01((now - start) / duration);
-      setHeroClock(t);
-      if (t < 1) {
-        raf = window.requestAnimationFrame(tick);
-      }
+  const emitChanged = () => {
+    // Pick at most ONE active cursor per agent slot so cursors never crowd the screen
+    const activeBySlot: Record<number, { id: string; p: number } | null> = {
+      0: null,
+      1: null,
+      2: null,
+      3: null,
     };
 
-    raf = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(raf);
-  }, [reducedMotion]);
+    if (!isReduced && !allCompleted) {
+      parts.forEach((entry, id) => {
+        if (entry.maxP <= 0.01 || entry.maxP >= 1) return;
+        const plan = buildMap.plans[id] ?? FALLBACK_PLAN;
+        const cur = activeBySlot[plan.agentSlot];
+        if (!cur || entry.maxP > cur.p) {
+          activeBySlot[plan.agentSlot] = { id, p: entry.maxP };
+        }
+      });
+    }
 
-  // Recalculate individual element scroll progress in a single RAF pass
-  const recomputeAll = React.useCallback(() => {
-    if (reducedMotion || typeof window === "undefined") return;
+    parts.forEach((entry, id) => {
+      const done = isReduced || allCompleted || entry.maxP >= 1;
+      let nextSnap = DONE_SNAPSHOT;
+      if (!done) {
+        const plan = buildMap.plans[id] ?? FALLBACK_PLAN;
+        const isCursorOwner = activeBySlot[plan.agentSlot]?.id === id ? 1 : 0;
+        nextSnap = `${entry.maxP.toFixed(3)}|${isCursorOwner}|${buildSeed}`;
+      }
+      if (snapshots.get(id) !== nextSnap) {
+        snapshots.set(id, nextSnap);
+        entry.listeners.forEach((listener) => listener());
+      }
+    });
+  };
+
+  const recompute = (forceScrollCheck = false) => {
+    if (isReduced || allCompleted || typeof window === "undefined") return;
 
     const vh = window.innerHeight || 800;
     const docHeight = document.documentElement?.scrollHeight || vh;
     const scrollY = window.scrollY || 0;
+    const viewportKey = `${Math.round(scrollY)}|${vh}|${docHeight}`;
+    const scrollChanged = forceScrollCheck || viewportKey !== lastViewportKey;
+    lastViewportKey = viewportKey;
+
     const remainingScroll = Math.max(0, docHeight - (scrollY + vh));
+    let anyProgressChanged = false;
 
-    let changed = false;
-    const nextSnapshot: Record<string, number> = {};
-
-    partsRef.current.forEach((entry, id) => {
-      if (entry.maxP >= 1) {
-        nextSnapshot[id] = 1;
-        return;
-      }
-
-      const plan = plans[id] ?? FALLBACK_PLAN;
+    parts.forEach((entry, id) => {
+      if (entry.maxP >= 1) return;
+      const plan = buildMap.plans[id] ?? FALLBACK_PLAN;
       let raw = 0;
 
       if (entry.isHero) {
-        raw = clamp01((heroClock - plan.heroDelay) / 0.27);
+        raw = clamp01((heroClock - plan.heroDelay) / 0.28);
       } else {
-        const el = entry.getEl();
+        if (!scrollChanged) return;
+        const el = entry.el;
         if (el) {
           const rect = el.getBoundingClientRect();
           const triggerY = rect.top + Math.min(rect.height * 0.25, 42);
-          // Enter near bottom (with randomized stagger), ALWAYS finish by 60% from bottom (0.40 * vh)
           const enterY = vh * (0.98 - plan.scrollStagger);
-          const finishY = vh * (0.40 + plan.scrollStagger * 0.4);
+          const finishY = vh * (0.4 + plan.scrollStagger * 0.4);
           const scrollP = clamp01(
             (enterY - triggerY) / Math.max(120, enterY - finishY),
           );
 
-          // Last slide exception when page cannot scroll further
           const bottomBoost =
             remainingScroll <= 120 && rect.top < vh * 0.98
               ? clamp01(1 - remainingScroll / 120)
@@ -511,143 +523,190 @@ function useAgentBuildController(reducedMotion: boolean): BuildController {
         }
       }
 
-      const latched = raw >= 0.985 ? 1 : Math.max(entry.maxP, raw);
+      const quantized =
+        raw >= 0.985 ? 1 : Math.round(raw * 500) / 500;
+      const latched = Math.max(entry.maxP, quantized);
       if (latched !== entry.maxP) {
         entry.maxP = latched;
-        changed = true;
+        anyProgressChanged = true;
       }
-      nextSnapshot[id] = entry.maxP;
     });
 
-    if (changed) {
-      setProgressSnapshot(nextSnapshot);
-      const vals = Array.from(partsRef.current.values()).map((v) => v.maxP);
-      if (
-        !completedWebsiteRef.current &&
-        partsRef.current.size > 0 &&
-        vals.every((v) => v >= 1)
-      ) {
-        completedWebsiteRef.current = true;
-        setAllCompletedState(true);
+    if (anyProgressChanged) {
+      if (parts.size > 0) {
+        let everyBuilt = true;
+        parts.forEach((entry) => {
+          if (entry.maxP < 1) everyBuilt = false;
+        });
+        if (everyBuilt) {
+          allCompleted = true;
+        }
       }
+      emitChanged();
     }
-  }, [heroClock, plans, reducedMotion]);
+  };
 
-  const recomputeRef = React.useRef(recomputeAll);
+  return {
+    registerElement(id, el, isHero) {
+      const existing = parts.get(id);
+      const listeners = existing?.listeners ?? new Set<() => void>();
+      const maxP =
+        isReduced || allCompleted ? 1 : (existing?.maxP ?? 0);
+      parts.set(id, { el, isHero, maxP, listeners });
+      if (maxP >= 1) {
+        snapshots.set(id, DONE_SNAPSHOT);
+      } else if (!snapshots.has(id)) {
+        snapshots.set(id, `0.000|0|${buildSeed}`);
+      }
+      return () => {
+        const cur = parts.get(id);
+        if (cur && cur.listeners.size === 0) {
+          parts.delete(id);
+          snapshots.delete(id);
+        } else if (cur) {
+          cur.el = null;
+        }
+      };
+    },
+    subscribeListener(id, listener) {
+      let entry = parts.get(id);
+      if (!entry) {
+        entry = {
+          el: null,
+          isHero: false,
+          maxP: isReduced || allCompleted ? 1 : 0,
+          listeners: new Set(),
+        };
+        parts.set(id, entry);
+      }
+      entry.listeners.add(listener);
+      return () => {
+        entry?.listeners.delete(listener);
+      };
+    },
+    getSnapshot(id) {
+      if (isReduced || allCompleted) return DONE_SNAPSHOT;
+      return snapshots.get(id) ?? `0.000|0|${buildSeed}`;
+    },
+    getServerSnapshot() {
+      return isReduced ? DONE_SNAPSHOT : "0.000|0|0";
+    },
+    getPlan(id) {
+      return buildMap.plans[id] ?? FALLBACK_PLAN;
+    },
+    getAgent(slot) {
+      return buildMap.agents[slot] ?? buildMap.agents[0];
+    },
+    setReducedMotion(reduced) {
+      if (isReduced === reduced) return;
+      isReduced = reduced;
+      if (reduced) {
+        allCompleted = true;
+        parts.forEach((entry) => {
+          entry.maxP = 1;
+        });
+      }
+      emitChanged();
+    },
+    setSeed(seed) {
+      if (buildSeed === seed) return;
+      buildSeed = seed;
+      buildMap = createRandomizedBuildMap(seed);
+      emitChanged();
+    },
+    setHeroClock(clock) {
+      heroClock = clock;
+    },
+    recompute,
+    isAllBuilt() {
+      return isReduced || allCompleted;
+    },
+  };
+}
+
+/**
+ * Isolated per-element build store:
+ * - Zero root component re-renders while animating: ONLY the 3–5 currently active
+ *   sub-elements update per frame via useSyncExternalStore.
+ * - Single-RAF hero choreography (no double-RAF 30fps lag) and automatic listener
+ *   detachment once the website finishes building.
+ */
+function useAgentBuildController(reducedMotion: boolean): BuildController {
+  const [store] = React.useState(() => createBuildStore(reducedMotion));
+
   React.useEffect(() => {
-    recomputeRef.current = recomputeAll;
-    scheduleRecomputeRef.current?.();
-  }, [recomputeAll]);
+    store.setReducedMotion(reducedMotion);
+  }, [reducedMotion, store]);
 
+  // Client-only randomized seed inside RAF (hydration-safe, non-monotonous every visit)
+  React.useEffect(() => {
+    if (reducedMotion || typeof window === "undefined") return;
+    const raf = window.requestAnimationFrame(() => {
+      const randVal =
+        typeof window.crypto?.getRandomValues === "function"
+          ? window.crypto.getRandomValues(new Uint32Array(1))[0]
+          : Math.floor(Math.random() * 0xffffffff);
+      store.setSeed((randVal % 999983) + 1);
+      store.recompute(true);
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [reducedMotion, store]);
+
+  // Single-pass 60-120fps Hero assembly (~2.0s)
+  React.useEffect(() => {
+    if (reducedMotion || typeof window === "undefined") return;
+    let raf = 0;
+    let start: number | null = null;
+    const duration = 2000;
+
+    const tick = (now: number) => {
+      if (start === null) start = now;
+      const t = clamp01((now - start) / duration);
+      store.setHeroClock(t);
+      store.recompute(false);
+      if (t < 1 && !store.isAllBuilt()) {
+        raf = window.requestAnimationFrame(tick);
+      }
+    };
+
+    raf = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(raf);
+  }, [reducedMotion, store]);
+
+  // Scroll & resize watcher with immediate RAF coalescing; self-removes when all built
   React.useEffect(() => {
     if (reducedMotion || typeof window === "undefined") return;
 
     let rafId = 0;
     const schedule = () => {
+      if (store.isAllBuilt()) {
+        window.removeEventListener("scroll", schedule);
+        window.removeEventListener("resize", schedule);
+        return;
+      }
       if (rafId !== 0) return;
       rafId = window.requestAnimationFrame(() => {
         rafId = 0;
-        recomputeRef.current();
+        store.recompute(true);
+        if (store.isAllBuilt()) {
+          window.removeEventListener("scroll", schedule);
+          window.removeEventListener("resize", schedule);
+        }
       });
     };
 
-    scheduleRecomputeRef.current = schedule;
     schedule();
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule, { passive: true });
 
     return () => {
-      if (scheduleRecomputeRef.current === schedule) {
-        scheduleRecomputeRef.current = null;
-      }
       if (rafId !== 0) window.cancelAnimationFrame(rafId);
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
     };
-  }, [reducedMotion]);
+  }, [reducedMotion, store]);
 
-  const subscribe = React.useCallback(
-    (id: string, getEl: () => HTMLElement | null, isHero = false) => {
-      const existing = partsRef.current.get(id);
-      const initialMax =
-        reducedMotion || completedWebsiteRef.current ? 1 : (existing?.maxP ?? 0);
-      partsRef.current.set(id, {
-        getEl,
-        isHero,
-        maxP: initialMax,
-      });
-      scheduleRecomputeRef.current?.();
-      return () => {
-        partsRef.current.delete(id);
-      };
-    },
-    [reducedMotion],
-  );
-
-  const getProgress = React.useCallback(
-    (id: string) => {
-      if (reducedMotion || allCompletedState) return 1;
-      return progressSnapshot[id] ?? 0;
-    },
-    [allCompletedState, progressSnapshot, reducedMotion],
-  );
-
-  const getPlan = React.useCallback(
-    (id: string) => plans[id] ?? FALLBACK_PLAN,
-    [plans],
-  );
-
-  const allBuilt = reducedMotion || allCompletedState;
-
-  // Assign at most ONE active element cursor per agent slot so cursors never overwhelm the screen
-  const activeIdsByAgent = React.useMemo(() => {
-    const chosen: Record<number, { id: string; p: number } | null> = {
-      0: null,
-      1: null,
-      2: null,
-      3: null,
-    };
-
-    if (!allBuilt) {
-      for (const [id, p] of Object.entries(progressSnapshot)) {
-        if (p <= 0.01 || p >= 1) continue;
-        const plan = plans[id] ?? FALLBACK_PLAN;
-        const slot = plan.agentSlot;
-        const cur = chosen[slot];
-        if (!cur || p > cur.p) {
-          chosen[slot] = { id, p };
-        }
-      }
-    }
-
-    return {
-      0: chosen[0]?.id ?? null,
-      1: chosen[1]?.id ?? null,
-      2: chosen[2]?.id ?? null,
-      3: chosen[3]?.id ?? null,
-    };
-  }, [allBuilt, plans, progressSnapshot]);
-
-  return React.useMemo(
-    () => ({
-      reducedMotion,
-      allBuilt,
-      agents,
-      activeIdsByAgent,
-      getPlan,
-      subscribe,
-      getProgress,
-    }),
-    [
-      reducedMotion,
-      allBuilt,
-      agents,
-      activeIdsByAgent,
-      getPlan,
-      subscribe,
-      getProgress,
-    ],
-  );
+  return store;
 }
 
 /**
@@ -768,29 +827,51 @@ function AgentBuildable({
   const ref = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
-    return controller.subscribe(id, () => ref.current, isHero);
+    const cleanup = controller.registerElement(id, ref.current, isHero);
+    controller.recompute(true);
+    return cleanup;
   }, [controller, id, isHero]);
 
-  const p = controller.getProgress(id);
-  const isComplete = controller.allBuilt || p >= 1;
-  const plan = controller.getPlan(id);
-  const agent = controller.agents[plan.agentSlot] ?? controller.agents[0];
-  const isAgentCursorOwner =
-    !isComplete && controller.activeIdsByAgent[plan.agentSlot] === id;
+  const subscribePart = React.useCallback(
+    (listener: () => void) => controller.subscribeListener(id, listener),
+    [controller, id],
+  );
+  const getPartSnapshot = React.useCallback(
+    () => controller.getSnapshot(id),
+    [controller, id],
+  );
+  const snapshot = React.useSyncExternalStore(
+    subscribePart,
+    getPartSnapshot,
+    controller.getServerSnapshot,
+  );
 
-  const spreadT = easeOutCubic(clamp01(p / 0.56));
+  const [pStr, cursorFlag] = snapshot.split("|");
+  const p = Number(pStr) || 0;
+  const isComplete = p >= 1;
+  const plan = controller.getPlan(id);
+  const agent = controller.getAgent(plan.agentSlot);
+  const isAgentCursorOwner = !isComplete && cursorFlag === "1";
+
+  const spreadT = cubicBezierAt(0.22, 1, 0.36, 1, clamp01(p / 0.58));
   const geom = getSpreadGeometry(plan.spreadFrom, spreadT);
-  const frameOpacity = isComplete ? 0 : clamp01(1 - (p - 0.72) / 0.25);
+  const frameOpacity = isComplete ? 0 : clamp01(1 - (p - 0.68) / 0.32);
 
   const liveW = Math.max(24, Math.round(lerp(dimW * 0.24, dimW, spreadT)));
   const liveH = Math.max(16, Math.round(lerp(dimH * 0.24, dimH, spreadT)));
 
-  // Cursor drags spread handle first (0 -> 0.56), then sweeps along randomized authoring curve (0.56 -> 1)
+  // Cursor drags spread handle first (0 -> 0.58), then glides smoothly along authoring curve
   let curX = geom.dragX;
   let curY = geom.dragY;
 
-  if (p > 0.56) {
-    const glideT = easeOutCubic(clamp01((p - 0.56) / 0.44));
+  if (p > 0.58) {
+    const glideT = cubicBezierAt(
+      0.25,
+      0.9,
+      0.35,
+      1,
+      clamp01((p - 0.58) / 0.42),
+    );
     const endDrag = getSpreadGeometry(plan.spreadFrom, 1);
     const arc = Math.sin(glideT * Math.PI);
     curX =
@@ -802,6 +883,9 @@ function AgentBuildable({
     curX = clamp01((geom.dragX + plan.bendX * arc * 0.2) / 100) * 100;
     curY = clamp01((geom.dragY + plan.bendY * arc * 0.2) / 100) * 100;
   }
+
+  const cursorOpacity =
+    p < 0.12 ? clamp01(p / 0.12) : p > 0.84 ? clamp01((1 - p) / 0.16) : 1;
 
   const content =
     typeof children === "function" ? children({ p, isComplete }) : children;
@@ -820,7 +904,7 @@ function AgentBuildable({
           isComplete
             ? undefined
             : {
-                opacity: p <= 0.005 ? 0 : clamp01(0.2 + p * 0.9),
+                opacity: easeOutCubic(clamp01(p / 0.22)),
                 clipPath: `inset(${geom.top.toFixed(1)}% ${geom.right.toFixed(1)}% ${geom.bottom.toFixed(1)}% ${geom.left.toFixed(1)}% round 6px)`,
                 transform: `scale(${lerp(0.95, 1, spreadT).toFixed(3)})`,
                 transformOrigin: geom.transformOrigin,
@@ -842,6 +926,7 @@ function AgentBuildable({
             bottom: `calc(${geom.bottom.toFixed(1)}% - 2px)`,
             left: `calc(${geom.left.toFixed(1)}% - 2px)`,
             opacity: frameOpacity,
+            willChange: "opacity",
           }}
           className="pointer-events-none absolute z-10 border border-[#2563EB]"
         >
@@ -863,8 +948,8 @@ function AgentBuildable({
           style={{
             left: `${curX.toFixed(1)}%`,
             top: `${curY.toFixed(1)}%`,
-            opacity: p > 0.88 ? clamp01((1 - p) / 0.12) : 1,
-            transform: "translate(-3px, -3px)",
+            opacity: cursorOpacity,
+            transform: "translate3d(-3px, -3px, 0)",
           }}
           className={cn(
             "pointer-events-none absolute z-20 will-change-transform",
@@ -995,18 +1080,18 @@ export function NoirAgenticLanding({
     const distance = targetTop - startY;
     if (Math.abs(distance) < 4) return;
 
-    const duration = Math.min(1050, Math.max(520, 420 + Math.abs(distance) * 0.24));
+    const duration = Math.min(
+      920,
+      Math.max(460, 340 + Math.abs(distance) * 0.22),
+    );
     let startTime: number | null = null;
 
     const step = (now: number) => {
       if (startTime === null) startTime = now;
       const elapsed = now - startTime;
       const t = clamp01(elapsed / duration);
-      // Quintic ease-in-out for silky acceleration and gentle deceleration
-      const eased =
-        t < 0.5
-          ? 16 * t * t * t * t * t
-          : 1 - Math.pow(-2 * t + 2, 5) / 2;
+      // Responsive cubic-bezier(0.22, 1, 0.36, 1) ease-out for instant start & silky deceleration
+      const eased = cubicBezierAt(0.22, 1, 0.36, 1, t);
       window.scrollTo({ top: startY + distance * eased, behavior: "instant" });
       if (t < 1) {
         smoothScrollRafRef.current = window.requestAnimationFrame(step);
