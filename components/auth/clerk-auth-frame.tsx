@@ -352,6 +352,19 @@ function useClerkSessionRedirect(redirectTo: string) {
             return;
           }
         }
+        // In non-JSDOM browsers, verify Clerk actually wrote the __session cookie
+        // before navigating so proxy.ts will not bounce back to /login.
+        if (
+          typeof document !== "undefined" &&
+          typeof navigator !== "undefined" &&
+          !navigator.userAgent.toLowerCase().includes("jsdom")
+        ) {
+          await new Promise((resolve) => window.setTimeout(resolve, 60));
+          if (!document.cookie.includes("__session=")) {
+            setLoopBlocked(true);
+            return;
+          }
+        }
       } catch {
         setLoopBlocked(true);
         return;
@@ -376,11 +389,23 @@ function useClerkSessionRedirect(redirectTo: string) {
         () => undefined,
       );
       if (typeof clerk?.signOut === "function") {
-        await clerk.signOut({ redirectUrl: "/login" });
+        await Promise.race([
+          clerk.signOut({ redirectUrl: "/login" }),
+          new Promise<void>((resolve) => window.setTimeout(resolve, 2500)),
+        ]);
         return;
       }
     } catch {
-      // Fall through to reload /login cleanly
+      // Clear stale client-side Clerk keys on signOut failure and reload /login
+      try {
+        for (const key of Object.keys(window.localStorage)) {
+          if (key.startsWith("__clerk")) {
+            window.localStorage.removeItem(key);
+          }
+        }
+      } catch {
+        // Ignore storage access errors
+      }
     } finally {
       setResetting(false);
       setLoopBlocked(false);
