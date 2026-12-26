@@ -32,16 +32,14 @@ import { Textarea } from "@/components/ui/form-field";
 import { useToast } from "@/components/ui/toast";
 import type { ChatMessageItem } from "@/lib/ai/assistant-service";
 import {
-  detectVoiceCapabilities,
+  formatTextForSpeech,
   getSpeechRecognitionConstructor,
   isSpeechSynthesisSupported,
   mapSpeechErrorMessage,
-  stripMarkdownForSpeech,
   type SpeechRecognitionInstance,
 } from "@/lib/voice/speech-support";
 
 const subscribeNoop = () => () => {};
-void detectVoiceCapabilities;
 
 const SUGGESTED_QUESTIONS = [
   "How has my daily electricity consumption changed across my verified bills?",
@@ -117,11 +115,12 @@ export function AssistantWorkspace({
   const speakText = React.useCallback(
     (messageId: string, rawText: string) => {
       if (!isSpeechSynthesisSupported()) return;
-      const clean = stripMarkdownForSpeech(rawText);
+      const clean = formatTextForSpeech(rawText);
       if (!clean) return;
 
       window.speechSynthesis.cancel();
       const utterance = new window.SpeechSynthesisUtterance(clean);
+      utterance.lang = "en-US";
       utterance.onstart = () => {
         setSpeakingMessageId(messageId);
       };

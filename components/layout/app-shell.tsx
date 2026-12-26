@@ -8,6 +8,7 @@ import {
   BarChart3,
   Bot,
   FileText,
+  Home,
   LayoutDashboard,
   Menu,
   Receipt,
@@ -144,7 +145,7 @@ export function AppShell({
         <aside className="hidden w-64 shrink-0 border-r border-[var(--border)] bg-[var(--ww-surface)] lg:flex lg:flex-col">
           <div className="flex h-16 items-center gap-2.5 border-b border-[var(--border)] px-5">
             <Link
-              href={userEmail ? "/dashboard" : "/"}
+              href="/"
               className="flex items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             >
               <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border)] bg-[#08090B] text-[#CDF22B]">
@@ -159,6 +160,13 @@ export function AppShell({
             {renderNavList()}
           </div>
           <div className="border-t border-[var(--border)] p-4">
+            <Link
+              href="/"
+              className="mb-3 flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-3 py-2 text-xs font-medium text-[var(--ww-text-muted)] transition-colors hover:bg-[var(--ww-surface-hover)] hover:text-[var(--ww-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+            >
+              <Home className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Main website</span>
+            </Link>
             {userEmail ? (
               <div className="space-y-3">
                 <p
@@ -225,6 +233,14 @@ export function AppShell({
               </div>
             </div>
             <div className="flex items-center gap-2">
+              <Link
+                href="/"
+                aria-label="Back to main website"
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-2.5 text-xs font-medium text-[var(--ww-text-muted)] transition-colors hover:bg-[var(--ww-surface-hover)] hover:text-[var(--ww-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+              >
+                <Home className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="hidden sm:inline">Main website</span>
+              </Link>
               <ThemeToggle />
               {userEmail ? (
                 <SignOutButton
@@ -250,6 +266,16 @@ export function AppShell({
               className="ww-drawer-enter ww-rubber-scroll max-h-[75vh] overflow-y-auto border-b border-[var(--border)] bg-[var(--ww-surface)] px-4 py-3 lg:hidden"
             >
               {renderNavList(() => setMobileNavOpen(false))}
+              <div className="mt-3 border-t border-[var(--border)] pt-3">
+                <Link
+                  href="/"
+                  onClick={() => setMobileNavOpen(false)}
+                  className="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-3 py-2 text-xs font-medium text-[var(--ww-text-muted)] transition-colors hover:bg-[var(--ww-surface-hover)] hover:text-[var(--ww-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                >
+                  <Home className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Main website</span>
+                </Link>
+              </div>
             </div>
           ) : null}
 

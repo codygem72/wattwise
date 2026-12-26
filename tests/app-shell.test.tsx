@@ -44,6 +44,15 @@ describe("AppShell", () => {
       "aria-current",
       "page",
     );
+    expect(
+      screen.getByRole("link", { name: "WattWise" }),
+    ).toHaveAttribute("href", "/");
+    expect(
+      screen.getByRole("link", { name: "Back to main website" }),
+    ).toHaveAttribute("href", "/");
+    expect(
+      screen.getByRole("link", { name: "Main website" }),
+    ).toHaveAttribute("href", "/");
     expect(screen.getByText("user@example.com")).toBeInTheDocument();
     expect(screen.getByText("Main content area")).toBeInTheDocument();
   });
