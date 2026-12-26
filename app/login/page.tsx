@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Zap } from "lucide-react";
 import { AuthCard } from "@/components/auth/auth-card";
+import { ClerkAuthFrame } from "@/components/auth/clerk-auth-frame";
 import { ThemeToggle } from "@/components/theme/theme-provider";
 import { isClerkConfigured } from "@/lib/auth/clerk-config";
 import { getCurrentUser } from "@/lib/auth/session";
@@ -66,11 +67,13 @@ export default async function LoginPage({
         </span>
       </Link>
 
-      <SignIn
-        routing="hash"
-        signUpUrl="/signup"
-        fallbackRedirectUrl={redirectTo}
-      />
+      <ClerkAuthFrame>
+        <SignIn
+          routing="hash"
+          signUpUrl="/signup"
+          fallbackRedirectUrl={redirectTo}
+        />
+      </ClerkAuthFrame>
     </div>
   );
 }

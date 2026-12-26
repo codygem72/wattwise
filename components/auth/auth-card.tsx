@@ -50,18 +50,27 @@ export function AuthCard({
                 aria-hidden="true"
               />
               <div className="space-y-1">
-                <p className="font-medium">Supabase configuration required</p>
+                <p className="font-medium">
+                  Authentication configuration required
+                </p>
                 <p className="text-[var(--ww-text-muted)]">
                   Set{" "}
                   <code className="text-[var(--ww-text)]">
+                    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
+                  </code>
+                  ,{" "}
+                  <code className="text-[var(--ww-text)]">CLERK_SECRET_KEY</code>
+                  ,{" "}
+                  <code className="text-[var(--ww-text)]">
                     NEXT_PUBLIC_SUPABASE_URL
-                  </code>{" "}
-                  and{" "}
+                  </code>
+                  , and{" "}
                   <code className="text-[var(--ww-text)]">
                     NEXT_PUBLIC_SUPABASE_ANON_KEY
                   </code>{" "}
                   in <code className="text-[var(--ww-text)]">.env.local</code>{" "}
-                  to enable authentication.
+                  (and Vercel Environment Variables for production) to enable
+                  authentication.
                 </p>
               </div>
             </div>
