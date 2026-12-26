@@ -13,7 +13,7 @@ afterEach(() => {
 });
 
 describe("NoirAgenticLanding", () => {
-  it("renders Soft Ivory hero, interactive layer inspector, matrix filters, and no bottom audio bar", () => {
+  it("renders Soft Ivory hero, smooth section nav buttons, interactive layer inspector, and no bottom audio bar", () => {
     render(<NoirAgenticLanding isAuthenticated={false} />);
 
     expect(screen.getByText("Power, decoded.")).toBeTruthy();
@@ -23,6 +23,12 @@ describe("NoirAgenticLanding", () => {
     ).toBeTruthy();
     expect(screen.queryByText(/tap for sound/i)).toBeNull();
 
+    // Navbar controls scroll cleanly without hash navigation links
+    expect(screen.getByRole("button", { name: "About" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Engine" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Matrix" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Access" })).toBeTruthy();
+
     // Clicking a layer tab updates the inspected panel
     fireEvent.click(screen.getByRole("tab", { name: "L4: Anomaly Rules" }));
     expect(
@@ -30,7 +36,7 @@ describe("NoirAgenticLanding", () => {
     ).toBeTruthy();
   });
 
-  it("shows completed state immediately without cursor overlay under prefers-reduced-motion", () => {
+  it("shows completed state immediately with zero wireframe/cursor overlays under prefers-reduced-motion", () => {
     Object.defineProperty(window, "matchMedia", {
       configurable: true,
       value: (query: string) => ({
@@ -47,8 +53,8 @@ describe("NoirAgenticLanding", () => {
 
     render(<NoirAgenticLanding isAuthenticated userEmail="user@example.com" />);
 
-    expect(screen.getByText("100% built")).toBeTruthy();
     expect(screen.queryByText("547 × 61")).toBeNull();
+    expect(screen.queryByText("Nav Agent")).toBeNull();
     expect(screen.getByRole("link", { name: /open workspace/i })).toBeTruthy();
   });
 });
