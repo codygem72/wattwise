@@ -1,0 +1,91 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+:root {
+  --ww-bg: #0b1220;
+  --ww-surface: #111c2e;
+  --ww-surface-elevated: #17243a;
+  --ww-accent: #38bdf8;
+  --ww-accent-secondary: #2dd4bf;
+  --ww-text: #f1f5f9;
+  --ww-text-muted: #94a3b8;
+  --ww-border: #263449;
+  --ww-success: #22c55e;
+  --ww-warning: #f59e0b;
+  --ww-critical: #ef4444;
+
+  --background: var(--ww-bg);
+  --foreground: var(--ww-text);
+  --card: var(--ww-surface);
+  --card-foreground: var(--ww-text);
+  --popover: var(--ww-surface-elevated);
+  --popover-foreground: var(--ww-text);
+  --primary: var(--ww-accent);
+  --primary-foreground: #08101c;
+  --secondary: var(--ww-surface-elevated);
+  --secondary-foreground: var(--ww-text);
+  --muted: var(--ww-surface-elevated);
+  --muted-foreground: var(--ww-text-muted);
+  --accent: var(--ww-surface-elevated);
+  --accent-foreground: var(--ww-text);
+  --destructive: var(--ww-critical);
+  --destructive-foreground: #ffffff;
+  --border: var(--ww-border);
+  --input: var(--ww-border);
+  --ring: var(--ww-accent);
+  --radius: 0.75rem;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+}
+
+* {
+  border-color: var(--border);
+}
+
+html,
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+}
+
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
