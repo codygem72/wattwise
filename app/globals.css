@@ -320,7 +320,15 @@ tr[data-collapsing="true"] > td > * {
   }
 }
 
-/* Ink-wipe View Transitions for Light/Dark toggle */
+/* Ink-wipe View Transitions for Light/Dark toggle (never block clicks mid-animation) */
+::view-transition,
+::view-transition-group(*),
+::view-transition-image-pair(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  pointer-events: none !important;
+}
+
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;

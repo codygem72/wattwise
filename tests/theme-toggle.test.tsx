@@ -63,5 +63,11 @@ describe("ThemeProvider, ThemeToggle, and ThemeSelector", () => {
 
     expect(startViewTransition).toHaveBeenCalledTimes(1);
     expect(document.documentElement.dataset.theme).toBe("dark");
+
+    // Instant second click back to light while transition is running
+    fireEvent.click(screen.getByRole("button", { name: "Switch to light theme" }));
+
+    expect(startViewTransition).toHaveBeenCalledTimes(2);
+    expect(document.documentElement.dataset.theme).toBe("light");
   });
 });

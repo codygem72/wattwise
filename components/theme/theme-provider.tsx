@@ -182,6 +182,9 @@ let activeViewTransition: {
   ready: Promise<void>;
   skipTransition?: () => void;
 } | null = null;
+let activeWipeAnimation: Animation | null = null;
+let transitionSeq = 0;
+let pendingTheme: WattWiseTheme | null = null;
 
 function transitionThemeWithInkWipe(
   nextTheme: WattWiseTheme,
@@ -192,11 +195,12 @@ function transitionThemeWithInkWipe(
     return;
   }
 
-  const current = readInitialTheme();
-  if (current === nextTheme) {
+  const current = pendingTheme ?? readInitialTheme();
+  if (current === nextTheme && pendingTheme === null) {
     commitTheme(nextTheme);
     return;
   }
+  pendingTheme = nextTheme;
 
   const prefersReduced =
     typeof window !== "undefined" &&
@@ -211,6 +215,7 @@ function transitionThemeWithInkWipe(
   };
 
   if (prefersReduced) {
+    pendingTheme = null;
     commitTheme(nextTheme);
     return;
   }
@@ -219,13 +224,24 @@ function transitionThemeWithInkWipe(
 
   if (!doc.startViewTransition) {
     triggerSplashDroplets(x, y, nextTheme);
+    pendingTheme = null;
     commitTheme(nextTheme);
     return;
   }
 
+  const seq = ++transitionSeq;
   try {
+    activeWipeAnimation?.cancel();
+    activeWipeAnimation = null;
     activeViewTransition?.skipTransition?.();
+    activeViewTransition = null;
+  } catch {
+    // Ignore errors when cancelling prior transition
+  }
+
+  try {
     const apply = () => {
+      pendingTheme = null;
       try {
         flushSync(() => {
           commitTheme(nextTheme);
@@ -240,8 +256,9 @@ function transitionThemeWithInkWipe(
 
     void transition.ready
       .then(() => {
+        if (seq !== transitionSeq) return;
         triggerSplashDroplets(x, y, nextTheme);
-        document.documentElement.animate(
+        activeWipeAnimation = document.documentElement.animate(
           {
             clipPath: [
               `circle(0px at ${x}px ${y}px)`,
@@ -249,14 +266,14 @@ function transitionThemeWithInkWipe(
             ],
           },
           {
-            duration: 680,
+            duration: 620,
             easing: "cubic-bezier(0.22, 1, 0.36, 1)",
             pseudoElement: "::view-transition-new(root)",
           },
         );
       })
       .catch(() => {
-        // Ignore cancelled transitions
+        // Ignore cancelled transitions; theme was already committed cleanly
       })
       .finally(() => {
         if (activeViewTransition === transition) {
@@ -264,6 +281,7 @@ function transitionThemeWithInkWipe(
         }
       });
   } catch {
+    pendingTheme = null;
     commitTheme(nextTheme);
   }
 }
@@ -298,7 +316,7 @@ export function ThemeProvider({
   );
 
   const toggleTheme = React.useCallback((originEl?: HTMLElement | null) => {
-    const current = readInitialTheme();
+    const current = pendingTheme ?? readInitialTheme();
     transitionThemeWithInkWipe(current === "light" ? "dark" : "light", originEl);
   }, []);
 
