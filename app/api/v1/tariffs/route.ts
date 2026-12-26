@@ -14,7 +14,14 @@ export async function GET() {
 
   try {
     const tariffs = await listTariffProfiles(auth.supabase, auth.user.id);
-    return NextResponse.json({ tariffs });
+    return NextResponse.json(
+      { tariffs },
+      {
+        headers: {
+          "Cache-Control": "private, max-age=30, stale-while-revalidate=120",
+        },
+      },
+    );
   } catch {
     return NextResponse.json(
       {

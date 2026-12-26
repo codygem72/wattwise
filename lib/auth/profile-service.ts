@@ -1,4 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  clearClientDedupeKey,
+  dedupeByClient,
+  invalidateUserReferenceCache,
+  readCachedUserReference,
+  writeCachedUserReference,
+} from "@/lib/cache/reference-cache";
 import type { Database, Profile } from "@/types/database";
 import {
   updateProfileSchema,
@@ -12,42 +19,52 @@ export const DEFAULT_PROFILE_TIMEZONE = "UTC";
  * Fetches the authenticated user's profile. If no profile row exists yet
  * (for example, when an auth user predates the signup trigger), inserts a default
  * row owned by userId under RLS.
+ * Deduplicated per SupabaseClient and short-TTL cached for verified user sessions.
  */
 export async function getOwnProfile(
   supabase: SupabaseClient<Database>,
   userId: string,
 ): Promise<Profile> {
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", userId)
-    .maybeSingle();
-
-  if (error) {
-    throw new Error(`Failed to fetch profile: ${error.message}`);
+  const cached = readCachedUserReference<Profile>(supabase, "profile", userId);
+  if (cached) {
+    return cached;
   }
 
-  if (data) {
-    return data;
-  }
+  return dedupeByClient(supabase, `profile:${userId}`, async () => {
+    const { data, error } = await supabase
+      .from("profiles")
+      .select("*")
+      .eq("id", userId)
+      .maybeSingle();
 
-  const { data: created, error: insertError } = await supabase
-    .from("profiles")
-    .insert({
-      id: userId,
-      preferred_currency: DEFAULT_PROFILE_CURRENCY,
-      timezone: DEFAULT_PROFILE_TIMEZONE,
-    })
-    .select("*")
-    .single();
+    if (error) {
+      throw new Error(`Failed to fetch profile: ${error.message}`);
+    }
 
-  if (insertError || !created) {
-    throw new Error(
-      `Failed to initialize profile: ${insertError?.message ?? "unknown error"}`,
-    );
-  }
+    if (data) {
+      writeCachedUserReference(supabase, "profile", userId, data);
+      return data;
+    }
 
-  return created;
+    const { data: created, error: insertError } = await supabase
+      .from("profiles")
+      .insert({
+        id: userId,
+        preferred_currency: DEFAULT_PROFILE_CURRENCY,
+        timezone: DEFAULT_PROFILE_TIMEZONE,
+      })
+      .select("*")
+      .single();
+
+    if (insertError || !created) {
+      throw new Error(
+        `Failed to initialize profile: ${insertError?.message ?? "unknown error"}`,
+      );
+    }
+
+    writeCachedUserReference(supabase, "profile", userId, created);
+    return created;
+  });
 }
 
 /**
@@ -81,6 +98,10 @@ export async function updateOwnProfile(
       `Failed to update profile: ${error?.message ?? "profile not found"}`,
     );
   }
+
+  clearClientDedupeKey(supabase, `profile:${userId}`);
+  invalidateUserReferenceCache(userId, "profile");
+  writeCachedUserReference(supabase, "profile", userId, data);
 
   return data;
 }

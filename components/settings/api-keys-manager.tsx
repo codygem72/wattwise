@@ -171,10 +171,22 @@ export function ApiKeysManager({
 
   async function handleConfirmRevoke() {
     if (!revokeTarget) return;
-    setRevoking(true);
+    const target = revokeTarget;
+    const prevKeys = keys;
+    const optimisticRevokedAt = new Date().toISOString();
+
+    // Optimistic UI: close confirmation modal and show revoked status immediately
+    setRevokeTarget(null);
     setErrorMessage(null);
+    setKeys((prev) =>
+      prev.map((k) =>
+        k.id === target.id ? { ...k, revoked_at: optimisticRevokedAt } : k,
+      ),
+    );
+    setRevoking(true);
+
     try {
-      const res = await fetch(`/api/v1/api-keys/${revokeTarget.id}`, {
+      const res = await fetch(`/api/v1/api-keys/${target.id}`, {
         method: "DELETE",
       });
       const json = (await res.json()) as {
@@ -183,16 +195,17 @@ export function ApiKeysManager({
       };
 
       if (!res.ok || !json.apiKey) {
+        setKeys(prevKeys);
         setErrorMessage(json.error?.message ?? "Unable to revoke API key.");
         return;
       }
 
       setKeys((prev) =>
-        prev.map((k) => (k.id === revokeTarget.id ? json.apiKey! : k)),
+        prev.map((k) => (k.id === target.id ? json.apiKey! : k)),
       );
-      setRevokeTarget(null);
       pushToast({ title: "API key revoked", tone: "info" });
     } catch {
+      setKeys(prevKeys);
       setErrorMessage("Network error while revoking API key.");
     } finally {
       setRevoking(false);

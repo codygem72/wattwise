@@ -1,3 +1,4 @@
+import { getOrComputeStaticCache } from "@/lib/cache/reference-cache";
 import { API_KEY_SCOPES, API_KEY_SCOPE_DESCRIPTIONS } from "@/lib/validation/api-keys";
 
 export interface OpenApiOperationSummary {
@@ -20,9 +21,10 @@ export interface OpenApiOperationSummary {
 
 /**
  * Single source of truth for the WattWise OpenAPI 3.0.3 specification.
+ * Memoized per serverUrl so repeated schema requests never rebuild the JSON object.
  */
 export function getOpenApiSpecification(serverUrl = "/"): Record<string, unknown> {
-  return {
+  return getOrComputeStaticCache(`openapi:${serverUrl}`, () => ({
     openapi: "3.0.3",
     info: {
       title: "WattWise External REST API",
@@ -357,5 +359,5 @@ export function getOpenApiSpecification(serverUrl = "/"): Record<string, unknown
         },
       },
     },
-  };
+  }));
 }

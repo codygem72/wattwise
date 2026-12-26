@@ -91,30 +91,32 @@ function findingKey(
 export async function recomputeAnomaliesForUser(
   supabase: SupabaseClient<Database>,
   userId: string,
+  preloadedBills?: readonly BillRow[],
 ): Promise<{
   findingsCount: number;
   sufficiency: AnomalySufficiency;
 }> {
-  const { data: billData, error: billsError } = await supabase
-    .from("bills")
-    .select("*")
-    .eq("user_id", userId);
+  const [billRes, existingRes] = await Promise.all([
+    preloadedBills
+      ? Promise.resolve({ data: preloadedBills, error: null })
+      : supabase.from("bills").select("*").eq("user_id", userId),
+    supabase.from("anomaly_events").select("*").eq("user_id", userId),
+  ]);
 
-  if (billsError) {
-    throw new Error(`Failed to fetch bills for anomaly detection: ${billsError.message}`);
+  if (billRes.error) {
+    throw new Error(
+      `Failed to fetch bills for anomaly detection: ${billRes.error.message}`,
+    );
+  }
+  if (existingRes.error) {
+    throw new Error(
+      `Failed to fetch existing anomalies: ${existingRes.error.message}`,
+    );
   }
 
-  const normalizedBills = (billData ?? []).map(normalizeBillRow);
+  const normalizedBills = (billRes.data ?? []).map(normalizeBillRow);
   const detection = detectAnomalies(normalizedBills);
-
-  const { data: existingData, error: existingError } = await supabase
-    .from("anomaly_events")
-    .select("*")
-    .eq("user_id", userId);
-
-  if (existingError) {
-    throw new Error(`Failed to fetch existing anomalies: ${existingError.message}`);
-  }
+  const existingData = existingRes.data;
 
   const existingByKey = new Map<string, ParsedAnomalyEvent>();
   for (const row of existingData ?? []) {
@@ -127,10 +129,8 @@ export async function recomputeAnomaliesForUser(
 
   const activeKeys = new Set<string>();
   const toInsert: Array<Database["public"]["Tables"]["anomaly_events"]["Insert"]> = [];
-  const toUpdate: Array<{
-    id: string;
-    patch: Database["public"]["Tables"]["anomaly_events"]["Update"];
-  }> = [];
+  const toUpsert: Array<Database["public"]["Tables"]["anomaly_events"]["Insert"]> = [];
+  const unchangedOpenRows: AnomalyEventRow[] = [];
 
   for (const finding of detection.findings) {
     const key = findingKey(
@@ -156,22 +156,40 @@ export async function recomputeAnomaliesForUser(
         status: "open",
       });
     } else {
-      const unchanged =
+      const unchangedMetrics =
         existing.observed_value === finding.observedValue &&
         existing.baseline_value === finding.baselineValue &&
         existing.deviation_percent === finding.deviationPercent &&
         existing.severity === finding.severity;
+      const unchangedEvidence =
+        JSON.stringify(existing.evidence) === JSON.stringify(finding.evidence);
 
-      toUpdate.push({
+      if (unchangedMetrics && unchangedEvidence) {
+        if (existing.status === "open") {
+          unchangedOpenRows.push({
+            ...existing,
+            evidence: existing.evidence as unknown as Json,
+          });
+        }
+        continue;
+      }
+
+      const nextStatus: AnomalyStatus = unchangedMetrics
+        ? existing.status
+        : "open";
+      toUpsert.push({
         id: existing.id,
-        patch: {
-          observed_value: finding.observedValue,
-          baseline_value: finding.baselineValue,
-          deviation_percent: finding.deviationPercent,
-          severity: finding.severity,
-          evidence: finding.evidence as unknown as Json,
-          status: unchanged ? existing.status : "open",
-        },
+        user_id: userId,
+        bill_id: finding.billId,
+        metric: finding.metric,
+        observed_value: finding.observedValue,
+        baseline_value: finding.baselineValue,
+        deviation_percent: finding.deviationPercent,
+        severity: finding.severity,
+        rule_id: finding.ruleId,
+        algorithm_version: finding.algorithmVersion,
+        evidence: finding.evidence as unknown as Json,
+        status: nextStatus,
       });
     }
   }
@@ -202,30 +220,65 @@ export async function recomputeAnomaliesForUser(
     }
   }
 
-  for (const item of toUpdate) {
-    const { error: updateError } = await supabase
-      .from("anomaly_events")
-      .update(item.patch)
-      .eq("id", item.id)
-      .eq("user_id", userId);
+  if (toUpsert.length > 0) {
+    const anomalyTable = supabase.from("anomaly_events") as unknown as {
+      upsert?: (
+        rows: Array<Database["public"]["Tables"]["anomaly_events"]["Insert"]>,
+        opts?: { onConflict?: string },
+      ) => PromiseLike<{ error: { message: string } | null }>;
+    };
 
-    if (updateError) {
-      throw new Error(`Failed to update anomaly: ${updateError.message}`);
+    if (typeof anomalyTable.upsert === "function") {
+      const { error: upsertError } = await anomalyTable.upsert(toUpsert, {
+        onConflict: "id",
+      });
+      if (upsertError) {
+        throw new Error(`Failed to update anomalies: ${upsertError.message}`);
+      }
+    } else {
+      const results = await Promise.all(
+        toUpsert.map((item) =>
+          supabase
+            .from("anomaly_events")
+            .update({
+              observed_value: item.observed_value,
+              baseline_value: item.baseline_value,
+              deviation_percent: item.deviation_percent,
+              severity: item.severity,
+              evidence: item.evidence,
+              status: item.status,
+            })
+            .eq("id", item.id!)
+            .eq("user_id", userId),
+        ),
+      );
+      const firstErr = results.find((r) => r.error)?.error;
+      if (firstErr) {
+        throw new Error(`Failed to update anomaly: ${firstErr.message}`);
+      }
     }
   }
 
-  // Idempotently generate in-app notifications for active open anomalies
-  try {
-    const { data: currentAnomalies } = await supabase
-      .from("anomaly_events")
-      .select("*")
-      .eq("user_id", userId)
-      .eq("status", "open");
-    if (currentAnomalies && currentAnomalies.length > 0) {
-      await syncAnomalyNotificationsForUser(supabase, userId, currentAnomalies);
+  // Idempotently generate in-app notifications only when anomalies were inserted or changed
+  if (toInsert.length > 0 || toUpsert.length > 0) {
+    try {
+      const { data: currentAnomalies } = await supabase
+        .from("anomaly_events")
+        .select("*")
+        .eq("user_id", userId)
+        .eq("status", "open");
+      if (currentAnomalies && currentAnomalies.length > 0) {
+        await syncAnomalyNotificationsForUser(supabase, userId, currentAnomalies);
+      }
+    } catch {
+      // Non-fatal if notifications migration is not yet applied or mocked out
     }
-  } catch {
-    // Non-fatal if notifications migration is not yet applied or mocked out
+  } else if (unchangedOpenRows.length > 0) {
+    try {
+      await syncAnomalyNotificationsForUser(supabase, userId, unchangedOpenRows);
+    } catch {
+      // Non-fatal if notifications migration is not yet applied or mocked out
+    }
   }
 
   return {
@@ -253,6 +306,7 @@ export async function listAnomalies(
   supabase: SupabaseClient<Database>,
   userId: string,
   rawQuery: Partial<AnomalyListQuery> = {},
+  preloadedBills?: readonly BillRow[],
 ): Promise<AnomalyListResult> {
   const parsed = anomalyListQuerySchema.safeParse(rawQuery);
   if (!parsed.success) {
@@ -279,7 +333,9 @@ export async function listAnomalies(
 
   const [{ data: billData }, { count: openCountRaw }, { data, error, count }] =
     await Promise.all([
-      supabase.from("bills").select("*").eq("user_id", userId),
+      preloadedBills
+        ? Promise.resolve({ data: preloadedBills })
+        : supabase.from("bills").select("*").eq("user_id", userId),
       supabase
         .from("anomaly_events")
         .select("*", { count: "exact", head: true })

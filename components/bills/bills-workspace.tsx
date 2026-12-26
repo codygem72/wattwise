@@ -156,9 +156,26 @@ export function BillsWorkspace({
 
   async function handleConfirmDelete() {
     if (!billToDelete) return;
+    const target = billToDelete;
+    const prevBills = bills;
+    const prevPagination = pagination;
+
+    // Optimistic UI: close modal and collapse row immediately while DELETE runs
+    setBillToDelete(null);
+    setCollapsingBillId(target.id);
     setDeleting(true);
+
+    const removeTimer = window.setTimeout(() => {
+      setBills((prev) => prev.filter((item) => item.id !== target.id));
+      setPagination((prev) => ({
+        ...prev,
+        total: Math.max(0, prev.total - 1),
+      }));
+      setCollapsingBillId(null);
+    }, 220);
+
     try {
-      const response = await fetch(`/api/v1/bills/${billToDelete.id}`, {
+      const response = await fetch(`/api/v1/bills/${target.id}`, {
         method: "DELETE",
       });
       const payload = (await response.json()) as {
@@ -167,6 +184,10 @@ export function BillsWorkspace({
       };
 
       if (!response.ok || !payload.deleted) {
+        window.clearTimeout(removeTimer);
+        setCollapsingBillId(null);
+        setBills(prevBills);
+        setPagination(prevPagination);
         pushToast({
           title: "Could not delete bill",
           description: payload.error?.message ?? "Delete failed.",
@@ -175,20 +196,19 @@ export function BillsWorkspace({
         return;
       }
 
-      const deletedId = billToDelete.id;
       pushToast({
         title: "Bill deleted",
-        description: `${billToDelete.provider_name} (${billToDelete.billing_period_start} to ${billToDelete.billing_period_end}) removed.`,
+        description: `${target.provider_name} (${target.billing_period_start} to ${target.billing_period_end}) removed.`,
         tone: "success",
       });
-      setBillToDelete(null);
-      setCollapsingBillId(deletedId);
-      window.setTimeout(() => {
-        setBills((prev) => prev.filter((item) => item.id !== deletedId));
-        setCollapsingBillId(null);
-        void fetchBills(pagination.page);
-      }, 220);
+      if (prevBills.length === 1 && prevPagination.page > 1) {
+        void fetchBills(prevPagination.page - 1);
+      }
     } catch {
+      window.clearTimeout(removeTimer);
+      setCollapsingBillId(null);
+      setBills(prevBills);
+      setPagination(prevPagination);
       pushToast({
         title: "Network error",
         description: "Unable to delete bill right now.",

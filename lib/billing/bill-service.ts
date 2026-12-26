@@ -163,6 +163,28 @@ export async function findDuplicateBillWarnings(
 }
 
 /**
+ * Loads all bills owned by the user in a single query ordered newest-first.
+ * Used by composed views/services (Dashboard, Reports, Assistant) to avoid repeated table scans.
+ */
+export async function listAllUserBills(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+): Promise<BillRow[]> {
+  const { data, error } = await supabase
+    .from("bills")
+    .select("*")
+    .eq("user_id", userId)
+    .order("billing_period_end", { ascending: false })
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    throw new Error(`Failed to load bills: ${error.message}`);
+  }
+
+  return (data ?? []).map(normalizeBillRow);
+}
+
+/**
  * Lists bills owned by the authenticated user with filters and pagination.
  */
 export async function listBills(
@@ -258,6 +280,10 @@ export async function createManualBill(
   supabase: SupabaseClient<Database>,
   userId: string,
   rawInput: unknown,
+  options?: {
+    skipDuplicateCheck?: boolean;
+    skipAnomalyRecompute?: boolean;
+  },
 ): Promise<BillMutationResult> {
   const parsed = billInputSchema.safeParse(rawInput);
   if (!parsed.success) {
@@ -271,7 +297,9 @@ export async function createManualBill(
   }
 
   const input = parsed.data;
-  const warnings = await findDuplicateBillWarnings(supabase, userId, input);
+  const warnings = options?.skipDuplicateCheck
+    ? []
+    : await findDuplicateBillWarnings(supabase, userId, input);
 
   const { data, error } = await supabase
     .from("bills")
@@ -297,7 +325,9 @@ export async function createManualBill(
     throw new Error(`Failed to create bill: ${error?.message ?? "unknown error"}`);
   }
 
-  await safeRecomputeAnomaliesOnBillChange(supabase, userId);
+  if (!options?.skipAnomalyRecompute) {
+    await safeRecomputeAnomaliesOnBillChange(supabase, userId);
+  }
 
   return {
     bill: normalizeBillRow(data),

@@ -11,12 +11,19 @@ export async function GET() {
 
   try {
     const profile = await getOwnProfile(auth.supabase, auth.user.id);
-    return NextResponse.json({
-      profile: {
-        ...profile,
-        email: auth.user.email ?? null,
+    return NextResponse.json(
+      {
+        profile: {
+          ...profile,
+          email: auth.user.email ?? null,
+        },
       },
-    });
+      {
+        headers: {
+          "Cache-Control": "private, max-age=30, stale-while-revalidate=120",
+        },
+      },
+    );
   } catch {
     return NextResponse.json(
       {

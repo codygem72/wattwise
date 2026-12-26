@@ -41,7 +41,7 @@ import { calculateAnalyticsReport } from "@/lib/analytics/consumption";
 import { generateEnergyRecommendations } from "@/lib/analytics/recommendations";
 import { getOwnProfile } from "@/lib/auth/profile-service";
 import { requireAuthenticatedUser } from "@/lib/auth/session";
-import { listBills } from "@/lib/billing/bill-service";
+import { listAllUserBills } from "@/lib/billing/bill-service";
 import {
   calculateBillingDays,
   calculateDailyAverageKwh,
@@ -78,27 +78,14 @@ export default async function DashboardPage() {
   try {
     const [
       profileRes,
-      analyticsRes,
-      billsRes,
+      allBills,
       extractionsRes,
-      anomaliesRes,
       notificationsRes,
       tariffsRes,
     ] = await Promise.all([
       getOwnProfile(supabase, user.id).catch(() => null),
-      getUserAnalyticsReport(
-        supabase,
-        user.id,
-        { preset: "all" },
-        preferredCurrency,
-      ),
-      listBills(supabase, user.id, { page: 1, pageSize: 5 }),
+      listAllUserBills(supabase, user.id),
       listExtractions(supabase, user.id, 10).catch(() => []),
-      listAnomalies(supabase, user.id, {
-        status: "open",
-        page: 1,
-        pageSize: 5,
-      }).catch(() => null),
       listNotifications(supabase, user.id, { limit: 10 }).catch(() => ({
         notifications: [],
         unreadCount: 0,
@@ -111,9 +98,29 @@ export default async function DashboardPage() {
       preferredCurrency = profileRes.preferred_currency;
     }
 
+    const [analyticsRes, anomaliesRes] = await Promise.all([
+      getUserAnalyticsReport(
+        supabase,
+        user.id,
+        { preset: "all" },
+        preferredCurrency,
+        allBills,
+      ),
+      listAnomalies(
+        supabase,
+        user.id,
+        {
+          status: "open",
+          page: 1,
+          pageSize: 5,
+        },
+        allBills,
+      ).catch(() => null),
+    ]);
+
     report = analyticsRes.report;
     rangeLabel = analyticsRes.rangeLabel;
-    recentBills = billsRes.bills;
+    recentBills = allBills.slice(0, 5);
     pendingReviews = extractionsRes.filter(
       (e) => e.status !== "confirmed",
     ).length;

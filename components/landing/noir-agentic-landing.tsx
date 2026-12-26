@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useAuth, useUser } from "@clerk/nextjs";
 import { ArrowRight, ArrowUpRight, Check, Copy } from "lucide-react";
 import { useClerkAvailable } from "@/components/theme/clerk-themed-provider";
+import { LazyImage } from "@/components/shared/lazy-image";
 import { ThemeToggle } from "@/components/theme/theme-provider";
 import { cn } from "@/lib/utils";
 
@@ -2280,6 +2281,16 @@ export function NoirAgenticLanding({
                   <span className="mt-4 inline-block rounded border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-2.5 py-1 font-mono text-[11px] text-[var(--ww-text-muted)]">
                     {selectedLayer.tag}
                   </span>
+
+                  <div className="mt-5 overflow-hidden rounded-lg border border-[var(--border)] bg-[#08090B]">
+                    <LazyImage
+                      src="/telemetry-pipeline.svg"
+                      alt="WattWise 6-layer deterministic telemetry pipeline diagram"
+                      width={920}
+                      height={140}
+                      className="h-auto w-full object-cover"
+                    />
+                  </div>
                 </div>
               )}
             </AgentBuildable>

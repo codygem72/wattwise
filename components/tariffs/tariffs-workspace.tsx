@@ -269,7 +269,47 @@ export function TariffsWorkspace({
       return;
     }
 
+    const prevTariffs = tariffs;
+    const optimisticId = editingId ?? `optimistic-tariff-${Date.now()}`;
+    const optimisticTariff: TariffProfileWithSlabs = {
+      id: optimisticId,
+      user_id: prevTariffs[0]?.user_id ?? "",
+      name: parsed.data.name,
+      currency: parsed.data.currency,
+      fixed_charge: parsed.data.fixed_charge,
+      additional_charge_flat: parsed.data.additional_charge_flat,
+      additional_charge_percent: parsed.data.additional_charge_percent,
+      slab_mode: parsed.data.slab_mode,
+      effective_from: parsed.data.effective_from,
+      effective_to: parsed.data.effective_to,
+      is_default: parsed.data.is_default,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+      slabs: parsed.data.slabs.map((slab, idx) => ({
+        id: `optimistic-slab-${idx}`,
+        tariff_profile_id: optimisticId,
+        min_kwh: slab.min_kwh,
+        max_kwh: slab.max_kwh,
+        rate_per_kwh: slab.rate_per_kwh,
+        sort_order: idx,
+        created_at: new Date().toISOString(),
+      })),
+    };
+
+    // Optimistic UI: insert/update tariff card immediately before server responds
+    setTariffs((prev) => {
+      const normalized = parsed.data.is_default
+        ? prev.map((item) => ({ ...item, is_default: false }))
+        : prev;
+      if (editingId) {
+        return normalized.map((item) =>
+          item.id === editingId ? optimisticTariff : item,
+        );
+      }
+      return [optimisticTariff, ...normalized];
+    });
     setSaving(true);
+
     try {
       const url = editingId
         ? `/api/v1/tariffs/${editingId}`
@@ -287,6 +327,7 @@ export function TariffsWorkspace({
       };
 
       if (!res.ok || !body.tariff) {
+        setTariffs(prevTariffs);
         const msg =
           body.error?.details?.[0]?.message ??
           body.error?.message ??
@@ -295,14 +336,17 @@ export function TariffsWorkspace({
         return;
       }
 
+      setTariffs((prev) =>
+        prev.map((item) => (item.id === optimisticId ? body.tariff! : item)),
+      );
       pushToast({
         title: editingId ? "Tariff updated" : "Tariff created",
         description: `${body.tariff.name} (${body.tariff.currency})`,
         tone: "success",
       });
-      await refreshTariffs();
       resetEditor(false);
     } catch {
+      setTariffs(prevTariffs);
       setFormError("Network error while saving tariff profile.");
     } finally {
       setSaving(false);
@@ -311,29 +355,39 @@ export function TariffsWorkspace({
 
   async function handleConfirmDelete() {
     if (!deleteTarget) return;
+    const target = deleteTarget;
+    const prevTariffs = tariffs;
+
+    // Optimistic UI: close confirm dialog and collapse card immediately
+    setDeleteTarget(null);
+    setCollapsingTariffId(target.id);
     setDeleting(true);
+
+    const removeTimer = window.setTimeout(() => {
+      setTariffs((prev) => prev.filter((item) => item.id !== target.id));
+      setCollapsingTariffId(null);
+    }, 220);
+
     try {
-      const res = await fetch(`/api/v1/tariffs/${deleteTarget.id}`, {
+      const res = await fetch(`/api/v1/tariffs/${target.id}`, {
         method: "DELETE",
       });
       if (!res.ok) {
+        window.clearTimeout(removeTimer);
+        setCollapsingTariffId(null);
+        setTariffs(prevTariffs);
         pushToast({ title: "Could not delete tariff", tone: "error" });
         return;
       }
-      const deletedId = deleteTarget.id;
       pushToast({
         title: "Tariff deleted",
-        description: deleteTarget.name,
+        description: target.name,
         tone: "success",
       });
-      setDeleteTarget(null);
-      setCollapsingTariffId(deletedId);
-      window.setTimeout(() => {
-        setTariffs((prev) => prev.filter((item) => item.id !== deletedId));
-        setCollapsingTariffId(null);
-        void refreshTariffs();
-      }, 220);
     } catch {
+      window.clearTimeout(removeTimer);
+      setCollapsingTariffId(null);
+      setTariffs(prevTariffs);
       pushToast({ title: "Network error", tone: "error" });
     } finally {
       setDeleting(false);

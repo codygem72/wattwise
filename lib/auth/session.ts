@@ -5,6 +5,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { redirect } from "next/navigation";
 import { apiErrorResponse } from "@/lib/api/error";
 import { isClerkConfigured } from "@/lib/auth/clerk-config";
+import { registerVerifiedClientUser } from "@/lib/cache/reference-cache";
 import {
   ApiKeyConfigError,
   verifyBearerApiKey,
@@ -194,6 +195,7 @@ export const getCurrentUser = cache(async (): Promise<AuthSessionResult> => {
     }
 
     const supabase = await createServerSupabaseClient(clerkToken);
+    registerVerifiedClientUser(supabase, clerkAuth.userId);
 
     const user = {
       id: clerkAuth.userId,
@@ -312,6 +314,8 @@ export async function getAuthenticatedApiContext(
             ),
           };
         }
+
+        registerVerifiedClientUser(serviceSupabase, verified.userId);
 
         return {
           ok: true,

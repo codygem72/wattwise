@@ -43,7 +43,19 @@ export function NotificationsPanel({
 
   async function toggleRead(item: NotificationRow) {
     const nextRead = item.read_at === null;
+    const prevNotifications = notifications;
+    const prevUnreadCount = unreadCount;
+    const optimisticReadAt = nextRead ? new Date().toISOString() : null;
+
+    // Optimistic UI: update notification state and unread counter immediately
+    setNotifications((prev) =>
+      prev.map((n) =>
+        n.id === item.id ? { ...n, read_at: optimisticReadAt } : n,
+      ),
+    );
+    setUnreadCount((c) => Math.max(0, c + (nextRead ? -1 : 1)));
     setBusyId(item.id);
+
     try {
       const res = await fetch(`/api/v1/notifications/${item.id}`, {
         method: "PATCH",
@@ -54,6 +66,8 @@ export function NotificationsPanel({
         notification?: NotificationRow;
       };
       if (!res.ok || !payload.notification) {
+        setNotifications(prevNotifications);
+        setUnreadCount(prevUnreadCount);
         pushToast({ title: "Could not update notification", tone: "error" });
         return;
       }
@@ -61,8 +75,9 @@ export function NotificationsPanel({
       setNotifications((prev) =>
         prev.map((n) => (n.id === item.id ? payload.notification! : n)),
       );
-      setUnreadCount((c) => Math.max(0, c + (nextRead ? -1 : 1)));
     } catch {
+      setNotifications(prevNotifications);
+      setUnreadCount(prevUnreadCount);
       pushToast({ title: "Network error", tone: "error" });
     } finally {
       setBusyId(null);
@@ -70,20 +85,29 @@ export function NotificationsPanel({
   }
 
   async function handleMarkAllRead() {
+    const prevNotifications = notifications;
+    const prevUnreadCount = unreadCount;
+    const now = new Date().toISOString();
+
+    // Optimistic UI: mark all notifications read immediately before server response
+    setNotifications((prev) =>
+      prev.map((n) => (n.read_at ? n : { ...n, read_at: now })),
+    );
+    setUnreadCount(0);
     setMarkingAll(true);
+
     try {
       const res = await fetch("/api/v1/notifications", { method: "PATCH" });
       if (!res.ok) {
+        setNotifications(prevNotifications);
+        setUnreadCount(prevUnreadCount);
         pushToast({ title: "Could not mark all read", tone: "error" });
         return;
       }
-      const now = new Date().toISOString();
-      setNotifications((prev) =>
-        prev.map((n) => (n.read_at ? n : { ...n, read_at: now })),
-      );
-      setUnreadCount(0);
       pushToast({ title: "All notifications marked read", tone: "info" });
     } catch {
+      setNotifications(prevNotifications);
+      setUnreadCount(prevUnreadCount);
       pushToast({ title: "Network error", tone: "error" });
     } finally {
       setMarkingAll(false);

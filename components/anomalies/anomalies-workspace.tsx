@@ -145,6 +145,33 @@ export function AnomaliesWorkspace({
     anomalyId: string,
     nextStatus: AnomalyStatus,
   ) {
+    const prevAnomalies = anomalies;
+    const prevOpenCount = openCount;
+    const prevSelectedId = selectedId;
+    const target = anomalies.find((a) => a.id === anomalyId);
+
+    // Optimistic UI: reflect new status & open count immediately before server response
+    if (target && target.status !== nextStatus) {
+      const openDelta =
+        target.status === "open" && nextStatus !== "open"
+          ? -1
+          : target.status !== "open" && nextStatus === "open"
+            ? 1
+            : 0;
+      setOpenCount((c) => Math.max(0, c + openDelta));
+
+      const updatedList =
+        statusFilter !== "all" && statusFilter !== nextStatus
+          ? anomalies.filter((a) => a.id !== anomalyId)
+          : anomalies.map((a) =>
+              a.id === anomalyId ? { ...a, status: nextStatus } : a,
+            );
+      setAnomalies(updatedList);
+      if (!updatedList.some((a) => a.id === selectedId)) {
+        setSelectedId(updatedList[0]?.id ?? null);
+      }
+    }
+
     setUpdatingId(anomalyId);
     try {
       const res = await fetch(`/api/v1/anomalies/${anomalyId}`, {
@@ -157,6 +184,9 @@ export function AnomaliesWorkspace({
         error?: { message?: string };
       };
       if (!res.ok || !payload.anomaly) {
+        setAnomalies(prevAnomalies);
+        setOpenCount(prevOpenCount);
+        setSelectedId(prevSelectedId);
         pushToast({
           title: "Could not update anomaly",
           description: payload.error?.message ?? "Status update failed.",
@@ -165,12 +195,19 @@ export function AnomaliesWorkspace({
         return;
       }
 
+      setAnomalies((prev) =>
+        statusFilter !== "all" && statusFilter !== payload.anomaly!.status
+          ? prev.filter((a) => a.id !== anomalyId)
+          : prev.map((a) => (a.id === anomalyId ? payload.anomaly! : a)),
+      );
       pushToast({
         title: `Anomaly marked ${nextStatus}`,
         tone: "info",
       });
-      await fetchAnomalies(statusFilter, severityFilter);
     } catch {
+      setAnomalies(prevAnomalies);
+      setOpenCount(prevOpenCount);
+      setSelectedId(prevSelectedId);
       pushToast({
         title: "Network error",
         description: "Unable to update anomaly status.",

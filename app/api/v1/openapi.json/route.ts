@@ -12,7 +12,7 @@ export async function GET() {
 
   return NextResponse.json(getOpenApiSpecification(serverUrl), {
     headers: {
-      "Cache-Control": "public, max-age=300",
+      "Cache-Control": "public, max-age=300, stale-while-revalidate=600",
     },
   });
 }

@@ -214,27 +214,33 @@ export async function getAndPersistUserForecast(input: {
   targetDays?: number;
   tariffId?: string | null;
   persist?: boolean;
+  preloadedBills?: readonly BillRow[];
+  preloadedTariffs?: TariffProfileWithSlabs[];
 }): Promise<ForecastWithCostResponse> {
-  const { data: billRows, error } = await input.supabase
-    .from("bills")
-    .select("*")
-    .eq("user_id", input.userId);
+  const [billRows, availableTariffs] = await Promise.all([
+    input.preloadedBills
+      ? Promise.resolve([...input.preloadedBills])
+      : input.supabase
+          .from("bills")
+          .select("*")
+          .eq("user_id", input.userId)
+          .then(({ data, error }) => {
+            if (error) {
+              throw new Error(
+                `Failed to load bills for forecasting: ${error.message}`,
+              );
+            }
+            return data ?? [];
+          }),
+    input.preloadedTariffs
+      ? Promise.resolve(input.preloadedTariffs)
+      : listTariffProfiles(input.supabase, input.userId).catch(() => []),
+  ]);
 
-  if (error) {
-    throw new Error(`Failed to load bills for forecasting: ${error.message}`);
-  }
-
-  const normalizedBills = (billRows ?? []).map(normalizeBillRow);
+  const normalizedBills = billRows.map(normalizeBillRow);
   const forecast = computeConsumptionForecast(normalizedBills, {
     targetDays: input.targetDays,
   });
-
-  let availableTariffs: TariffProfileWithSlabs[] = [];
-  try {
-    availableTariffs = await listTariffProfiles(input.supabase, input.userId);
-  } catch {
-    availableTariffs = [];
-  }
 
   const selectedTariff =
     (input.tariffId

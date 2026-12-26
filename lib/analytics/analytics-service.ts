@@ -39,12 +39,14 @@ function normalizeRow(row: BillRow): BillRow {
 
 /**
  * Queries user-owned bills inside the requested date range and computes deterministic analytics.
+ * When `preloadedBills` is supplied, filters in memory to avoid duplicate table queries.
  */
 export async function getUserAnalyticsReport(
   supabase: SupabaseClient<Database>,
   userId: string,
   rawQuery: Partial<AnalyticsQueryInput> = {},
   preferredCurrency?: string | null,
+  preloadedBills?: readonly BillRow[],
 ): Promise<AnalyticsServiceResponse> {
   const parsed = analyticsQuerySchema.safeParse(rawQuery);
   if (!parsed.success) {
@@ -56,24 +58,44 @@ export async function getUserAnalyticsReport(
   const { preset, from, to, currency } = parsed.data;
   const resolved = resolveDateRangeFromPreset(preset, from, to);
 
-  let query = supabase.from("bills").select("*").eq("user_id", userId);
+  let rows: BillRow[];
+  if (preloadedBills) {
+    rows = preloadedBills
+      .filter((bill) => {
+        if (resolved.from && bill.billing_period_end < resolved.from) {
+          return false;
+        }
+        if (resolved.to && bill.billing_period_start > resolved.to) {
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const endCmp = a.billing_period_end.localeCompare(b.billing_period_end);
+        if (endCmp !== 0) return endCmp;
+        return a.created_at.localeCompare(b.created_at);
+      });
+  } else {
+    let query = supabase.from("bills").select("*").eq("user_id", userId);
 
-  if (resolved.from) {
-    query = query.gte("billing_period_end", resolved.from);
+    if (resolved.from) {
+      query = query.gte("billing_period_end", resolved.from);
+    }
+    if (resolved.to) {
+      query = query.lte("billing_period_start", resolved.to);
+    }
+
+    const { data, error } = await query
+      .order("billing_period_end", { ascending: true })
+      .order("created_at", { ascending: true });
+
+    if (error) {
+      throw new Error(`Failed to fetch analytics data: ${error.message}`);
+    }
+    rows = data ?? [];
   }
-  if (resolved.to) {
-    query = query.lte("billing_period_start", resolved.to);
-  }
 
-  const { data, error } = await query
-    .order("billing_period_end", { ascending: true })
-    .order("created_at", { ascending: true });
-
-  if (error) {
-    throw new Error(`Failed to fetch analytics data: ${error.message}`);
-  }
-
-  const normalized = (data ?? []).map(normalizeRow);
+  const normalized = rows.map(normalizeRow);
   const report = calculateAnalyticsReport(normalized, {
     preferredCurrency,
     selectedCurrency: currency,

@@ -14,6 +14,7 @@ import {
   type EnergyRecommendation,
 } from "@/lib/analytics/recommendations";
 import { getOwnProfile } from "@/lib/auth/profile-service";
+import { listAllUserBills } from "@/lib/billing/bill-service";
 import { formatCurrency, formatKwh } from "@/lib/billing/money";
 import { getConfiguredAIProvider } from "@/lib/extraction/ai-fallback";
 import {
@@ -221,13 +222,15 @@ export async function buildUserEnergyReportData(
   let preferredCurrency = "INR";
   let timezone = "UTC";
 
-  try {
-    const profile = await getOwnProfile(supabase, userId);
-    accountDisplayName = profile.display_name?.trim() || "WattWise Account";
-    preferredCurrency = profile.preferred_currency || "INR";
-    timezone = profile.timezone || "UTC";
-  } catch {
-    // Non-fatal fallback
+  const [profileRes, allBills] = await Promise.all([
+    getOwnProfile(supabase, userId).catch(() => null),
+    listAllUserBills(supabase, userId).catch(() => undefined),
+  ]);
+
+  if (profileRes) {
+    accountDisplayName = profileRes.display_name?.trim() || "WattWise Account";
+    preferredCurrency = profileRes.preferred_currency || "INR";
+    timezone = profileRes.timezone || "UTC";
   }
 
   const [analyticsRes, anomaliesRes, forecastRes] = await Promise.all([
@@ -241,13 +244,19 @@ export async function buildUserEnergyReportData(
         currency: query.currency,
       },
       preferredCurrency,
+      allBills,
     ),
-    listAnomalies(supabase, userId, {
-      status: "all",
-      severity: "all",
-      page: 1,
-      pageSize: 50,
-    }).catch(() => ({
+    listAnomalies(
+      supabase,
+      userId,
+      {
+        status: "all",
+        severity: "all",
+        page: 1,
+        pageSize: 50,
+      },
+      allBills,
+    ).catch(() => ({
       anomalies: [] as ParsedAnomalyEvent[],
       pagination: { page: 1, pageSize: 50, total: 0, totalPages: 1 },
       openCount: 0,
@@ -264,6 +273,7 @@ export async function buildUserEnergyReportData(
       targetDays: query.targetDays,
       tariffId: query.tariffId,
       persist: false,
+      preloadedBills: allBills,
     }).catch(() => ({
       forecast: {
         ready: false as const,

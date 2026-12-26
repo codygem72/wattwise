@@ -12,6 +12,7 @@ import {
   RefreshCw,
   Trash2,
 } from "lucide-react";
+import { LazyImage } from "@/components/shared/lazy-image";
 import {
   ErrorState,
   SuccessBanner,
@@ -78,7 +79,16 @@ export function BillUploadReview({
 
   const [uploading, setUploading] = React.useState(false);
   const [uploadError, setUploadError] = React.useState<string | null>(null);
+  const [imagePreviewUrl, setImagePreviewUrl] = React.useState<string | null>(null);
   const [retrying, setRetrying] = React.useState(false);
+
+  React.useEffect(() => {
+    return () => {
+      if (imagePreviewUrl) {
+        URL.revokeObjectURL(imagePreviewUrl);
+      }
+    };
+  }, [imagePreviewUrl]);
   const [confirming, setConfirming] = React.useState(false);
   const [discarding, setDiscarding] = React.useState(false);
 
@@ -188,6 +198,15 @@ export function BillUploadReview({
     if (file.size > MAX_UPLOAD_BYTES) {
       setUploadError("File exceeds the 10 MB upload limit.");
       return;
+    }
+
+    if (imagePreviewUrl) {
+      URL.revokeObjectURL(imagePreviewUrl);
+    }
+    if (file.type.startsWith("image/") && typeof URL.createObjectURL === "function") {
+      setImagePreviewUrl(URL.createObjectURL(file));
+    } else {
+      setImagePreviewUrl(null);
     }
 
     setUploading(true);
@@ -582,6 +601,19 @@ export function BillUploadReview({
 
             {reviewError ? (
               <ErrorState title="Review check failed" description={reviewError} />
+            ) : null}
+
+            {imagePreviewUrl ? (
+              <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--ww-bg)] p-3">
+                <p className="mb-2 text-xs font-medium text-[var(--ww-text-muted)]">
+                  Document preview
+                </p>
+                <LazyImage
+                  src={imagePreviewUrl}
+                  alt="Uploaded electricity bill preview"
+                  className="max-h-72 w-auto rounded-lg object-contain"
+                />
+              </div>
             ) : null}
 
             <form onSubmit={handleConfirmSubmit} className="space-y-5" noValidate>

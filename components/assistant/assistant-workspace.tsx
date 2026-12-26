@@ -225,16 +225,32 @@ export function AssistantWorkspace({
       stopListening();
     }
 
+    const optimisticUserId = `optimistic-u-${Date.now()}`;
+    const optimisticNow = new Date().toISOString();
+    const historyPayload = messages.slice(-8).map((m) => ({
+      role: m.role,
+      content: m.content,
+    }));
+
+    // Optimistic UI: append the user's turn immediately before Groq replies
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: optimisticUserId,
+        role: "user",
+        content: trimmed,
+        caveats: [],
+        referencedPeriods: [],
+        createdAt: optimisticNow,
+      },
+    ]);
+    setQuestion("");
     setError(null);
     setLastFailedQuestion(null);
+    setVoiceError(null);
     setSending(true);
 
     try {
-      const historyPayload = messages.slice(-8).map((m) => ({
-        role: m.role,
-        content: m.content,
-      }));
-
       const res = await fetch("/api/v1/assistant/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -258,6 +274,8 @@ export function AssistantWorkspace({
       };
 
       if (!res.ok || !body.reply) {
+        setMessages((prev) => prev.filter((m) => m.id !== optimisticUserId));
+        setQuestion(trimmed);
         const msg =
           body.error?.message ??
           "Assistant request failed. Your question was preserved for retry.";
@@ -268,14 +286,7 @@ export function AssistantWorkspace({
 
       const now = new Date().toISOString();
       const assistantId = body.assistantMessageId ?? `a-${Date.now()}`;
-      const userTurn: ChatMessageItem = {
-        id: body.userMessageId ?? `u-${Date.now()}`,
-        role: "user",
-        content: trimmed,
-        caveats: [],
-        referencedPeriods: [],
-        createdAt: now,
-      };
+      const resolvedUserId = body.userMessageId ?? optimisticUserId;
       const assistantTurn: ChatMessageItem = {
         id: assistantId,
         role: "assistant",
@@ -286,14 +297,19 @@ export function AssistantWorkspace({
         createdAt: now,
       };
 
-      setMessages((prev) => [...prev, userTurn, assistantTurn]);
-      setQuestion("");
-      setVoiceError(null);
+      setMessages((prev) => [
+        ...prev.map((m) =>
+          m.id === optimisticUserId ? { ...m, id: resolvedUserId } : m,
+        ),
+        assistantTurn,
+      ]);
 
       if (autoSpeak && synthesisSupported) {
         speakText(assistantId, body.reply.answer);
       }
     } catch {
+      setMessages((prev) => prev.filter((m) => m.id !== optimisticUserId));
+      setQuestion(trimmed);
       setError(
         "Network error while contacting the assistant. Your question was preserved — please retry.",
       );
@@ -305,19 +321,22 @@ export function AssistantWorkspace({
 
   async function handleClearHistory() {
     stopSpeaking();
+    const prevMessages = messages;
+    setMessages([]);
     setClearing(true);
     try {
       const res = await fetch("/api/v1/assistant/chat", { method: "DELETE" });
       if (!res.ok) {
+        setMessages(prevMessages);
         pushToast({
           title: "Could not clear history",
           tone: "error",
         });
         return;
       }
-      setMessages([]);
       pushToast({ title: "Conversation cleared", tone: "info" });
     } catch {
+      setMessages(prevMessages);
       pushToast({ title: "Network error", tone: "error" });
     } finally {
       setClearing(false);

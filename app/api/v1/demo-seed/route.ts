@@ -12,6 +12,8 @@ import {
   createTariffProfile,
   listTariffProfiles,
 } from "@/lib/tariffs/tariff-service";
+import { billInputSchema } from "@/lib/validation/bills";
+import type { Database } from "@/types/database";
 
 export async function POST(request: NextRequest) {
   const auth = await getAuthenticatedApiContext(request, {
@@ -34,10 +36,11 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const existingBills = await listBills(auth.supabase, auth.user.id, {
-      page: 1,
-      pageSize: 100,
-    });
+    const [existingBills, existingTariffs] = await Promise.all([
+      listBills(auth.supabase, auth.user.id, { page: 1, pageSize: 100 }),
+      listTariffProfiles(auth.supabase, auth.user.id),
+    ]);
+
     const existingKeys = new Set(
       existingBills.bills.map(
         (b) =>
@@ -45,34 +48,94 @@ export async function POST(request: NextRequest) {
       ),
     );
 
-    let billsInserted = 0;
-    for (const sample of SAMPLE_DEMO_BILLS) {
+    const missingSamples = SAMPLE_DEMO_BILLS.filter((sample) => {
       const key = `${sample.provider_name}::${sample.billing_period_start}::${sample.billing_period_end}`;
-      if (existingKeys.has(key)) {
-        continue;
+      return !existingKeys.has(key);
+    });
+
+    let billsInserted = 0;
+    if (missingSamples.length > 0) {
+      const hasDirectTableClient =
+        typeof (auth.supabase as { from?: unknown })?.from === "function";
+
+      if (hasDirectTableClient) {
+        const rowsToInsert: Array<
+          Database["public"]["Tables"]["bills"]["Insert"]
+        > = missingSamples.map((sample) => {
+          const parsed = billInputSchema.parse({
+            provider_name: sample.provider_name,
+            billing_period_start: sample.billing_period_start,
+            billing_period_end: sample.billing_period_end,
+            units_consumed_kwh: sample.units_consumed_kwh,
+            total_amount: sample.total_amount,
+            currency: sample.currency,
+            previous_meter_reading: sample.previous_meter_reading,
+            current_meter_reading: sample.current_meter_reading,
+            due_date: sample.due_date,
+            notes: sample.notes,
+          });
+          return {
+            user_id: auth.user.id,
+            provider_name: parsed.provider_name,
+            billing_period_start: parsed.billing_period_start,
+            billing_period_end: parsed.billing_period_end,
+            units_consumed_kwh: parsed.units_consumed_kwh,
+            total_amount: parsed.total_amount,
+            currency: parsed.currency,
+            previous_meter_reading: parsed.previous_meter_reading,
+            current_meter_reading: parsed.current_meter_reading,
+            due_date: parsed.due_date,
+            source_type: "manual",
+            verification_status: "verified",
+            notes: parsed.notes,
+          };
+        });
+
+        const { data: insertedRows, error: insertError } = await auth.supabase
+          .from("bills")
+          .insert(rowsToInsert)
+          .select("*");
+
+        if (insertError) {
+          throw new Error(`Failed to insert demo bills: ${insertError.message}`);
+        }
+        billsInserted = insertedRows?.length ?? rowsToInsert.length;
+
+        const combinedBills = [...existingBills.bills, ...(insertedRows ?? [])];
+        await recomputeAnomaliesForUser(
+          auth.supabase,
+          auth.user.id,
+          combinedBills,
+        ).catch(() => undefined);
+      } else {
+        await Promise.all(
+          missingSamples.map((sample) =>
+            createManualBill(
+              auth.supabase,
+              auth.user.id,
+              {
+                provider_name: sample.provider_name,
+                billing_period_start: sample.billing_period_start,
+                billing_period_end: sample.billing_period_end,
+                units_consumed_kwh: sample.units_consumed_kwh,
+                total_amount: sample.total_amount,
+                currency: sample.currency,
+                previous_meter_reading: sample.previous_meter_reading,
+                current_meter_reading: sample.current_meter_reading,
+                due_date: sample.due_date,
+                notes: sample.notes,
+              },
+              { skipDuplicateCheck: true, skipAnomalyRecompute: true },
+            ),
+          ),
+        );
+        billsInserted = missingSamples.length;
+        await recomputeAnomaliesForUser(auth.supabase, auth.user.id).catch(
+          () => undefined,
+        );
       }
-      await createManualBill(auth.supabase, auth.user.id, {
-        provider_name: sample.provider_name,
-        billing_period_start: sample.billing_period_start,
-        billing_period_end: sample.billing_period_end,
-        units_consumed_kwh: sample.units_consumed_kwh,
-        total_amount: sample.total_amount,
-        currency: sample.currency,
-        previous_meter_reading: sample.previous_meter_reading,
-        current_meter_reading: sample.current_meter_reading,
-        due_date: sample.due_date,
-        notes: sample.notes,
-      });
-      billsInserted += 1;
     }
 
-    if (billsInserted > 0) {
-      await recomputeAnomaliesForUser(auth.supabase, auth.user.id).catch(
-        () => undefined,
-      );
-    }
-
-    const existingTariffs = await listTariffProfiles(auth.supabase, auth.user.id);
     let tariffCreated = false;
     if (existingTariffs.length === 0) {
       const firstTariff = SAMPLE_TARIFF_PRESETS[0];

@@ -4,6 +4,7 @@ import { listAnomalies } from "@/lib/analytics/anomaly-service";
 import { generateEnergyRecommendations } from "@/lib/analytics/recommendations";
 import { getOwnProfile } from "@/lib/auth/profile-service";
 import { getAuthenticatedApiContext } from "@/lib/auth/session";
+import { listAllUserBills } from "@/lib/billing/bill-service";
 import { listTariffProfiles } from "@/lib/tariffs/tariff-service";
 
 export async function GET() {
@@ -13,27 +14,32 @@ export async function GET() {
   }
 
   try {
-    let preferredCurrency = "INR";
-    try {
-      const profile = await getOwnProfile(auth.supabase, auth.user.id);
-      preferredCurrency = profile.preferred_currency;
-    } catch {
-      // Non-fatal fallback
-    }
+    const [profileRes, allBills, tariffs] = await Promise.all([
+      getOwnProfile(auth.supabase, auth.user.id).catch(() => null),
+      listAllUserBills(auth.supabase, auth.user.id),
+      listTariffProfiles(auth.supabase, auth.user.id).catch(() => []),
+    ]);
 
-    const [analyticsRes, anomaliesRes, tariffs] = await Promise.all([
+    const preferredCurrency = profileRes?.preferred_currency ?? "INR";
+
+    const [analyticsRes, anomaliesRes] = await Promise.all([
       getUserAnalyticsReport(
         auth.supabase,
         auth.user.id,
         { preset: "all" },
         preferredCurrency,
+        allBills,
       ),
-      listAnomalies(auth.supabase, auth.user.id, {
-        status: "open",
-        page: 1,
-        pageSize: 5,
-      }).catch(() => ({ anomalies: [] })),
-      listTariffProfiles(auth.supabase, auth.user.id).catch(() => []),
+      listAnomalies(
+        auth.supabase,
+        auth.user.id,
+        {
+          status: "open",
+          page: 1,
+          pageSize: 5,
+        },
+        allBills,
+      ).catch(() => ({ anomalies: [] })),
     ]);
 
     const activeTariff = tariffs.find((t) => t.is_default) ?? tariffs[0] ?? null;
@@ -43,7 +49,14 @@ export async function GET() {
       activeTariff,
     });
 
-    return NextResponse.json({ recommendations });
+    return NextResponse.json(
+      { recommendations },
+      {
+        headers: {
+          "Cache-Control": "private, max-age=30, stale-while-revalidate=120",
+        },
+      },
+    );
   } catch {
     return NextResponse.json(
       {

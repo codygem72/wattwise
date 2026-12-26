@@ -1,6 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toFiniteNumber } from "@/lib/billing/money";
 import {
+  clearClientDedupeKey,
+  dedupeByClient,
+  invalidateUserReferenceCache,
+  readCachedUserReference,
+  writeCachedUserReference,
+} from "@/lib/cache/reference-cache";
+import {
   tariffProfileInputSchema,
   type TariffProfileInput,
 } from "@/lib/validation/tariffs";
@@ -56,45 +63,59 @@ export async function listTariffProfiles(
   supabase: SupabaseClient<Database>,
   userId: string,
 ): Promise<TariffProfileWithSlabs[]> {
-  const { data: profiles, error } = await supabase
-    .from("tariff_profiles")
-    .select("*")
-    .eq("user_id", userId)
-    .order("is_default", { ascending: false })
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    throw new Error(`Failed to load tariff profiles: ${error.message}`);
+  const cached = readCachedUserReference<TariffProfileWithSlabs[]>(
+    supabase,
+    "tariffs",
+    userId,
+  );
+  if (cached) {
+    return cached;
   }
 
-  const normalizedProfiles = (profiles ?? []).map(normalizeProfileRow);
-  if (normalizedProfiles.length === 0) {
-    return [];
-  }
+  return dedupeByClient(supabase, `tariffs:${userId}`, async () => {
+    const { data: profiles, error } = await supabase
+      .from("tariff_profiles")
+      .select("*")
+      .eq("user_id", userId)
+      .order("is_default", { ascending: false })
+      .order("created_at", { ascending: false });
 
-  const profileIds = normalizedProfiles.map((p) => p.id);
-  const { data: slabs, error: slabsError } = await supabase
-    .from("tariff_slabs")
-    .select("*")
-    .in("tariff_profile_id", profileIds)
-    .order("sort_order", { ascending: true });
+    if (error) {
+      throw new Error(`Failed to load tariff profiles: ${error.message}`);
+    }
 
-  if (slabsError) {
-    throw new Error(`Failed to load tariff slabs: ${slabsError.message}`);
-  }
+    const normalizedProfiles = (profiles ?? []).map(normalizeProfileRow);
+    if (normalizedProfiles.length === 0) {
+      writeCachedUserReference(supabase, "tariffs", userId, []);
+      return [];
+    }
 
-  const slabsByProfile = new Map<string, TariffSlabRow[]>();
-  for (const rawSlab of slabs ?? []) {
-    const slab = normalizeSlabRow(rawSlab);
-    const list = slabsByProfile.get(slab.tariff_profile_id) ?? [];
-    list.push(slab);
-    slabsByProfile.set(slab.tariff_profile_id, list);
-  }
+    const profileIds = normalizedProfiles.map((p) => p.id);
+    const { data: slabs, error: slabsError } = await supabase
+      .from("tariff_slabs")
+      .select("*")
+      .in("tariff_profile_id", profileIds)
+      .order("sort_order", { ascending: true });
 
-  return normalizedProfiles.map((profile) => ({
-    ...profile,
-    slabs: slabsByProfile.get(profile.id) ?? [],
-  }));
+    if (slabsError) {
+      throw new Error(`Failed to load tariff slabs: ${slabsError.message}`);
+    }
+
+    const slabsByProfile = new Map<string, TariffSlabRow[]>();
+    for (const rawSlab of slabs ?? []) {
+      const slab = normalizeSlabRow(rawSlab);
+      const list = slabsByProfile.get(slab.tariff_profile_id) ?? [];
+      list.push(slab);
+      slabsByProfile.set(slab.tariff_profile_id, list);
+    }
+
+    const result = normalizedProfiles.map((profile) => ({
+      ...profile,
+      slabs: slabsByProfile.get(profile.id) ?? [],
+    }));
+    writeCachedUserReference(supabase, "tariffs", userId, result);
+    return result;
+  });
 }
 
 export async function getTariffProfileById(
@@ -219,6 +240,9 @@ export async function createTariffProfile(
     );
   }
 
+  clearClientDedupeKey(supabase, `tariffs:${userId}`);
+  invalidateUserReferenceCache(userId, "tariffs");
+
   return {
     ...normalizeProfileRow(created),
     slabs: createdSlabs.map(normalizeSlabRow),
@@ -308,6 +332,9 @@ export async function updateTariffProfile(
     );
   }
 
+  clearClientDedupeKey(supabase, `tariffs:${userId}`);
+  invalidateUserReferenceCache(userId, "tariffs");
+
   return {
     ...normalizeProfileRow(updated),
     slabs: insertedSlabs.map(normalizeSlabRow),
@@ -334,6 +361,9 @@ export async function deleteTariffProfile(
   if (!data) {
     throw new TariffNotFoundError();
   }
+
+  clearClientDedupeKey(supabase, `tariffs:${userId}`);
+  invalidateUserReferenceCache(userId, "tariffs");
 
   return { deleted: true, id: data.id };
 }

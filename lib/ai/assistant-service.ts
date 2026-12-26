@@ -8,6 +8,7 @@ import { getUserAnalyticsReport } from "@/lib/analytics/analytics-service";
 import { listAnomalies } from "@/lib/analytics/anomaly-service";
 import { calculateAnalyticsReport } from "@/lib/analytics/consumption";
 import { getOwnProfile } from "@/lib/auth/profile-service";
+import { listAllUserBills } from "@/lib/billing/bill-service";
 import { getConfiguredAIProvider } from "@/lib/extraction/ai-fallback";
 import { assistantChatRequestSchema } from "@/lib/validation/assistant";
 import type { AssistantMessageRow, Database, Json } from "@/types/database";
@@ -135,12 +136,13 @@ export async function askAssistant(input: {
 
   let preferredCurrency = "INR";
   let timezone = "UTC";
-  try {
-    const profile = await getOwnProfile(input.supabase, input.userId);
-    preferredCurrency = profile.preferred_currency;
-    timezone = profile.timezone;
-  } catch {
-    // Non-fatal fallback
+  const [profileRes, allBills] = await Promise.all([
+    getOwnProfile(input.supabase, input.userId).catch(() => null),
+    listAllUserBills(input.supabase, input.userId).catch(() => undefined),
+  ]);
+  if (profileRes) {
+    preferredCurrency = profileRes.preferred_currency;
+    timezone = profileRes.timezone;
   }
 
   let analytics = calculateAnalyticsReport([], { preferredCurrency });
@@ -150,6 +152,7 @@ export async function askAssistant(input: {
       input.userId,
       { preset: "all" },
       preferredCurrency,
+      allBills,
     );
     analytics = analyticsRes.report;
   } catch {
@@ -166,12 +169,17 @@ export async function askAssistant(input: {
   };
 
   try {
-    const anomalyRes = await listAnomalies(input.supabase, input.userId, {
-      status: "all",
-      severity: "all",
-      page: 1,
-      pageSize: 5,
-    });
+    const anomalyRes = await listAnomalies(
+      input.supabase,
+      input.userId,
+      {
+        status: "all",
+        severity: "all",
+        page: 1,
+        pageSize: 5,
+      },
+      allBills,
+    );
     anomaliesList = anomalyRes.anomalies;
     anomalySufficiency = anomalyRes.sufficiency;
   } catch {
