@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { flushSync } from "react-dom";
 import { Moon, Sun } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -103,28 +104,6 @@ function getInkOrigin(originEl?: HTMLElement | null): {
   return { x, y, radius };
 }
 
-function buildSplashPolygon(
-  x: number,
-  y: number,
-  baseRadius: number,
-  irregularity: number,
-): string {
-  const points: string[] = [];
-  const count = 24;
-  for (let i = 0; i < count; i += 1) {
-    const theta = (i / count) * Math.PI * 2;
-    const lobe =
-      1 +
-      irregularity *
-        (0.32 * Math.sin(i * 3.1 + 0.4) + 0.2 * Math.cos(i * 5.3 - 0.7));
-    const r = Math.max(0, baseRadius * lobe);
-    const px = (x + Math.cos(theta) * r).toFixed(1);
-    const py = (y + Math.sin(theta) * r).toFixed(1);
-    points.push(`${px}px ${py}px`);
-  }
-  return `polygon(${points.join(", ")})`;
-}
-
 function triggerSplashDroplets(
   x: number,
   y: number,
@@ -199,6 +178,11 @@ function triggerSplashDroplets(
   }, 1050);
 }
 
+let activeViewTransition: {
+  ready: Promise<void>;
+  skipTransition?: () => void;
+} | null = null;
+
 function transitionThemeWithInkWipe(
   nextTheme: WattWiseTheme,
   originEl?: HTMLElement | null,
@@ -222,6 +206,7 @@ function transitionThemeWithInkWipe(
   const doc = document as Document & {
     startViewTransition?: (cb: () => void) => {
       ready: Promise<void>;
+      skipTransition?: () => void;
     };
   };
 
@@ -239,44 +224,44 @@ function transitionThemeWithInkWipe(
   }
 
   try {
-    const keyframes: Keyframe[] = [
-      {
-        clipPath: buildSplashPolygon(x, y, 0, 0),
-        filter: "drop-shadow(0 0 28px rgba(205, 242, 43, 0.95))",
-        offset: 0,
-      },
-      {
-        clipPath: buildSplashPolygon(x, y, radius * 0.24, 1),
-        filter: "drop-shadow(0 0 22px rgba(205, 242, 43, 0.85))",
-        offset: 0.24,
-      },
-      {
-        clipPath: buildSplashPolygon(x, y, radius * 0.7, 0.55),
-        filter: "drop-shadow(0 0 14px rgba(205, 242, 43, 0.55))",
-        offset: 0.62,
-      },
-      {
-        clipPath: buildSplashPolygon(x, y, radius * 1.45, 0),
-        filter: "drop-shadow(0 0 0px rgba(205, 242, 43, 0))",
-        offset: 1,
-      },
-    ];
+    activeViewTransition?.skipTransition?.();
+    const apply = () => {
+      try {
+        flushSync(() => {
+          commitTheme(nextTheme);
+        });
+      } catch {
+        commitTheme(nextTheme);
+      }
+    };
 
-    const transition = doc.startViewTransition(() => {
-      commitTheme(nextTheme);
-    });
+    const transition = doc.startViewTransition(apply);
+    activeViewTransition = transition;
 
     void transition.ready
       .then(() => {
         triggerSplashDroplets(x, y, nextTheme);
-        document.documentElement.animate(keyframes, {
-          duration: 950,
-          easing: "cubic-bezier(0.22, 0.86, 0.34, 1)",
-          pseudoElement: "::view-transition-new(root)",
-        });
+        document.documentElement.animate(
+          {
+            clipPath: [
+              `circle(0px at ${x}px ${y}px)`,
+              `circle(${radius}px at ${x}px ${y}px)`,
+            ],
+          },
+          {
+            duration: 680,
+            easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+            pseudoElement: "::view-transition-new(root)",
+          },
+        );
       })
       .catch(() => {
         // Ignore cancelled transitions
+      })
+      .finally(() => {
+        if (activeViewTransition === transition) {
+          activeViewTransition = null;
+        }
       });
   } catch {
     commitTheme(nextTheme);
