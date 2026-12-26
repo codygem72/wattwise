@@ -6,13 +6,13 @@ import { AuthCard } from "@/components/auth/auth-card";
 import { ClerkAuthFrame } from "@/components/auth/clerk-auth-frame";
 import { ThemeToggle } from "@/components/theme/theme-provider";
 import { isClerkConfigured } from "@/lib/auth/clerk-config";
-import { getCurrentUser } from "@/lib/auth/session";
+import { getFastAuthSummary } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
 
 export default async function SignupPage() {
-  const session = await getCurrentUser();
-  if (session.user) {
+  const session = await getFastAuthSummary();
+  if (session.userId) {
     redirect("/dashboard");
   }
 

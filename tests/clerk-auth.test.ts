@@ -71,6 +71,50 @@ describe("Clerk authentication and Third-Party Auth RLS migration", () => {
     );
   });
 
+  it("uses fast local auth summary on public/login routes without calling currentUser() or Supabase", async () => {
+    const mockCurrentUser = vi.fn();
+    const mockGetToken = vi.fn();
+    const mockCreateServerSupabaseClient = vi.fn();
+
+    vi.doMock("@/lib/auth/clerk-config", () => ({
+      isClerkConfigured: () => true,
+      isClerkPublicConfigured: () => true,
+    }));
+    vi.doMock("@/lib/supabase/config", () => ({
+      getSupabasePublicConfig: () => ({
+        url: "https://example.supabase.co",
+        anonKey: "anon-key",
+      }),
+      isSupabaseConfigured: () => true,
+      getSupabaseServiceConfig: () => null,
+    }));
+    vi.doMock("@/lib/supabase/server", () => ({
+      createServerSupabaseClient: mockCreateServerSupabaseClient,
+      createServiceRoleSupabaseClient: vi.fn(),
+    }));
+    vi.doMock("@clerk/nextjs/server", () => ({
+      auth: async () => ({
+        userId: "user_fast123",
+        sessionClaims: { email: "fast@example.com" },
+        getToken: mockGetToken,
+      }),
+      currentUser: mockCurrentUser,
+      clerkMiddleware: () => vi.fn(),
+    }));
+
+    const { getFastAuthSummary } = await import("@/lib/auth/session");
+    const summary = await getFastAuthSummary();
+
+    expect(summary).toEqual({
+      configured: true,
+      userId: "user_fast123",
+      email: "fast@example.com",
+    });
+    expect(mockCurrentUser).not.toHaveBeenCalled();
+    expect(mockGetToken).not.toHaveBeenCalled();
+    expect(mockCreateServerSupabaseClient).not.toHaveBeenCalled();
+  });
+
   it("migrates all user_id columns to text and enforces (auth.jwt() ->> 'sub') RLS", () => {
     const sql = fs.readFileSync(
       path.join(

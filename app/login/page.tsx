@@ -6,7 +6,7 @@ import { AuthCard } from "@/components/auth/auth-card";
 import { ClerkAuthFrame } from "@/components/auth/clerk-auth-frame";
 import { ThemeToggle } from "@/components/theme/theme-provider";
 import { isClerkConfigured } from "@/lib/auth/clerk-config";
-import { getCurrentUser } from "@/lib/auth/session";
+import { getFastAuthSummary } from "@/lib/auth/session";
 import { sanitizeRedirectPath } from "@/lib/validation/auth";
 
 export const dynamic = "force-dynamic";
@@ -17,10 +17,10 @@ export default async function LoginPage({
   searchParams: Promise<{ redirectTo?: string; error?: string }>;
 }) {
   const params = await searchParams;
-  const session = await getCurrentUser();
+  const session = await getFastAuthSummary();
   const redirectTo = sanitizeRedirectPath(params.redirectTo, "/dashboard");
 
-  if (session.user) {
+  if (session.userId) {
     redirect(redirectTo);
   }
 

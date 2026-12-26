@@ -5,15 +5,22 @@ import { isAuthRoute, isProtectedRoute } from "@/lib/supabase/proxy";
 
 const clerkHandler = clerkMiddleware(async (auth, request) => {
   const { pathname, search } = request.nextUrl;
+  const protectedRoute = isProtectedRoute(pathname);
+  const authRoute = isAuthRoute(pathname);
+
+  if (!protectedRoute && !authRoute) {
+    return NextResponse.next();
+  }
+
   const { userId } = await auth();
 
-  if (isProtectedRoute(pathname) && !userId) {
+  if (protectedRoute && !userId) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("redirectTo", `${pathname}${search}`);
     return NextResponse.redirect(loginUrl);
   }
 
-  if (isAuthRoute(pathname) && userId) {
+  if (authRoute && userId) {
     return NextResponse.redirect(new URL("/dashboard", request.url));
   }
 

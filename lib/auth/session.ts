@@ -50,10 +50,99 @@ const FORBIDDEN_QUERY_TOKEN_PARAMS = [
   "token",
 ] as const;
 
+const CLERK_USER_CACHE_TTL_MS = 60_000;
+const MAX_CLERK_USER_CACHE_ENTRIES = 500;
+
+interface CachedClerkUserInfo {
+  email?: string;
+  displayName?: string;
+  expiresAt: number;
+}
+
+const clerkUserCache = new Map<string, CachedClerkUserInfo>();
+
+function readCachedClerkUser(userId: string): CachedClerkUserInfo | null {
+  const entry = clerkUserCache.get(userId);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    clerkUserCache.delete(userId);
+    return null;
+  }
+  return entry;
+}
+
+function writeCachedClerkUser(
+  userId: string,
+  info: { email?: string; displayName?: string },
+) {
+  if (clerkUserCache.size >= MAX_CLERK_USER_CACHE_ENTRIES) {
+    const oldestKey = clerkUserCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      clerkUserCache.delete(oldestKey);
+    }
+  }
+  clerkUserCache.set(userId, {
+    ...info,
+    expiresAt: Date.now() + CLERK_USER_CACHE_TTL_MS,
+  });
+}
+
+function extractClaimString(
+  claims: Record<string, unknown> | null | undefined,
+  keys: readonly string[],
+): string | undefined {
+  if (!claims) return undefined;
+  for (const key of keys) {
+    const val = claims[key];
+    if (typeof val === "string" && val.trim()) {
+      return val.trim();
+    }
+  }
+  return undefined;
+}
+
+export interface FastAuthSummary {
+  configured: boolean;
+  userId: string | null;
+  email: string | null;
+}
+
+/**
+ * Lightweight local JWT session check for public/auth routes (/, /login, /signup).
+ * Avoids external Clerk REST API or Supabase client round-trips so navigation stays instant.
+ */
+export const getFastAuthSummary = cache(async (): Promise<FastAuthSummary> => {
+  if (!isClerkConfigured() || !isSupabaseConfigured()) {
+    return { configured: false, userId: null, email: null };
+  }
+
+  try {
+    const clerkAuth = await auth();
+    if (!clerkAuth.userId) {
+      return { configured: true, userId: null, email: null };
+    }
+
+    const claims = clerkAuth.sessionClaims as
+      | Record<string, unknown>
+      | undefined;
+    const claimEmail = extractClaimString(claims, ["email", "primary_email"]);
+    const cached = readCachedClerkUser(clerkAuth.userId);
+
+    return {
+      configured: true,
+      userId: clerkAuth.userId,
+      email: claimEmail ?? cached?.email ?? null,
+    };
+  } catch {
+    return { configured: true, userId: null, email: null };
+  }
+});
+
 /**
  * Reads the current authenticated Clerk user and creates a Clerk-JWT-scoped
  * Supabase client for Third-Party Auth RLS enforcement.
- * Deduplicated per server render pass via React cache().
+ * Deduplicated per server render pass via React cache(), with a 60s metadata cache
+ * to avoid calling Clerk's REST users endpoint on every navigation.
  */
 export const getCurrentUser = cache(async (): Promise<AuthSessionResult> => {
   const publicConfig = getSupabasePublicConfig();
@@ -67,25 +156,50 @@ export const getCurrentUser = cache(async (): Promise<AuthSessionResult> => {
       return { configured: true, user: null, supabase: null };
     }
 
-    const [clerkToken, clerkUser] = await Promise.all([
+    const claims = clerkAuth.sessionClaims as
+      | Record<string, unknown>
+      | undefined;
+    const claimEmail = extractClaimString(claims, ["email", "primary_email"]);
+    const claimName = extractClaimString(claims, ["name", "full_name"]);
+    const cachedUser = readCachedClerkUser(clerkAuth.userId);
+
+    const needsClerkProfileFetch = !cachedUser && !claimEmail;
+
+    const [clerkToken, fetchedClerkUser] = await Promise.all([
       clerkAuth.getToken().catch(() => null),
-      currentUser().catch(() => null),
+      needsClerkProfileFetch ? currentUser().catch(() => null) : Promise.resolve(null),
     ]);
 
     if (!clerkToken) {
       return { configured: true, user: null, supabase: null };
     }
 
-    const supabase = await createServerSupabaseClient(clerkToken);
     const primaryEmail =
-      clerkUser?.primaryEmailAddress?.emailAddress ??
-      clerkUser?.emailAddresses?.[0]?.emailAddress;
+      claimEmail ??
+      cachedUser?.email ??
+      fetchedClerkUser?.primaryEmailAddress?.emailAddress ??
+      fetchedClerkUser?.emailAddresses?.[0]?.emailAddress;
+    const displayName =
+      claimName ??
+      cachedUser?.displayName ??
+      fetchedClerkUser?.fullName ??
+      fetchedClerkUser?.firstName ??
+      undefined;
+
+    if (fetchedClerkUser || (primaryEmail && !cachedUser)) {
+      writeCachedClerkUser(clerkAuth.userId, {
+        email: primaryEmail,
+        displayName,
+      });
+    }
+
+    const supabase = await createServerSupabaseClient(clerkToken);
 
     const user = {
       id: clerkAuth.userId,
       email: primaryEmail,
       user_metadata: {
-        display_name: clerkUser?.fullName ?? clerkUser?.firstName ?? undefined,
+        display_name: displayName,
       },
       app_metadata: {},
       aud: "authenticated",

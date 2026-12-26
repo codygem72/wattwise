@@ -288,7 +288,7 @@ export function createRandomizedBuildMap(seed: number): {
     perAgentCount[slot] += 1;
     plans[id] = {
       agentSlot: slot,
-      heroDelay: i * 0.025 + rng() * 0.02,
+      heroDelay: i * 0.015,
       scrollStagger: 0,
       spreadFrom: SPREAD_ORIGINS[Math.floor(rng() * SPREAD_ORIGINS.length)],
       bendX: (rng() - 0.5) * 26,
@@ -652,12 +652,12 @@ function useAgentBuildController(reducedMotion: boolean): BuildController {
     return () => window.cancelAnimationFrame(raf);
   }, [reducedMotion, store]);
 
-  // Single-pass 60-120fps Hero assembly (~2.0s)
+  // Single-pass 60-120fps Hero assembly (~1.55s)
   React.useEffect(() => {
     if (reducedMotion || typeof window === "undefined") return;
     let raf = 0;
     let start: number | null = null;
-    const duration = 2000;
+    const duration = 1550;
 
     const tick = (now: number) => {
       if (start === null) start = now;
