@@ -404,8 +404,11 @@ interface BuildController {
     isHero: boolean,
   ) => () => void;
   subscribeListener: (id: string, listener: () => void) => () => void;
+  subscribeOverall: (listener: () => void) => () => void;
   getSnapshot: (id: string) => string;
   getServerSnapshot: () => string;
+  getOverallPercent: () => number;
+  getOverallServerPercent: () => number;
   getPlan: (id: string) => ElementBuildPlan;
   getAgent: (slot: 0 | 1 | 2 | 3) => AgentIdentity;
   setReducedMotion: (reduced: boolean) => void;
@@ -436,7 +439,9 @@ function createBuildStore(initialReducedMotion: boolean): BuildController {
   let buildMap = createRandomizedBuildMap(0);
   let lastViewportKey = "";
   let lastScrollTickMs = 0;
+  let overallPct = initialReducedMotion ? 100 : 0;
 
+  const overallListeners = new Set<() => void>();
   const parts = new Map<
     string,
     {
@@ -482,6 +487,25 @@ function createBuildStore(initialReducedMotion: boolean): BuildController {
         entry.listeners.forEach((listener) => listener());
       }
     });
+
+    let nextPct = overallPct;
+    if (isReduced || allCompleted) {
+      nextPct = 100;
+    } else if (parts.size > 0) {
+      let sum = 0;
+      parts.forEach((entry) => {
+        sum += entry.maxP;
+      });
+      nextPct = Math.min(
+        100,
+        Math.max(overallPct, Math.round((sum / parts.size) * 100)),
+      );
+    }
+
+    if (nextPct !== overallPct) {
+      overallPct = nextPct;
+      overallListeners.forEach((listener) => listener());
+    }
   };
 
   const recompute = (forceScrollCheck = false, nowMs?: number): boolean => {
@@ -617,12 +641,24 @@ function createBuildStore(initialReducedMotion: boolean): BuildController {
         entry?.listeners.delete(listener);
       };
     },
+    subscribeOverall(listener) {
+      overallListeners.add(listener);
+      return () => {
+        overallListeners.delete(listener);
+      };
+    },
     getSnapshot(id) {
       if (isReduced || allCompleted) return DONE_SNAPSHOT;
       return snapshots.get(id) ?? `0.000|0|${buildSeed}`;
     },
     getServerSnapshot() {
       return isReduced ? DONE_SNAPSHOT : "0.000|0|0";
+    },
+    getOverallPercent() {
+      return isReduced || allCompleted ? 100 : overallPct;
+    },
+    getOverallServerPercent() {
+      return isReduced ? 100 : 0;
     },
     getPlan(id) {
       return buildMap.plans[id] ?? FALLBACK_PLAN;
@@ -1033,6 +1069,48 @@ function AgentBuildable({
   );
 }
 
+function BuildProgressBadge({ controller }: { controller: BuildController }) {
+  const subscribe = React.useCallback(
+    (listener: () => void) => controller.subscribeOverall(listener),
+    [controller],
+  );
+  const getSnapshot = React.useCallback(
+    () => controller.getOverallPercent(),
+    [controller],
+  );
+  const getServerSnapshot = React.useCallback(
+    () => controller.getOverallServerPercent(),
+    [controller],
+  );
+  const pct = React.useSyncExternalStore(
+    subscribe,
+    getSnapshot,
+    getServerSnapshot,
+  );
+
+  return (
+    <div
+      data-testid="build-progress-pill"
+      aria-label={`Page build progress ${pct}%`}
+      className="inline-flex h-7 items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-2.5 font-mono text-[10px] font-semibold tracking-wider text-[var(--ww-text)]"
+    >
+      <span className="hidden sm:inline text-[var(--ww-text-muted)]">
+        BUILD
+      </span>
+      <span className="tabular-nums text-[var(--ww-accent)]">{pct}%</span>
+      <span
+        aria-hidden="true"
+        className="h-1.5 w-8 overflow-hidden rounded-full bg-[var(--border)] sm:w-11"
+      >
+        <span
+          style={{ width: `${pct}%` }}
+          className="block h-full rounded-full bg-[#CDF22B] transition-[width] duration-150 ease-out"
+        />
+      </span>
+    </div>
+  );
+}
+
 function ClerkSessionSync({
   onResolve,
 }: {
@@ -1315,34 +1393,37 @@ export function NoirAgenticLanding({
             )}
           </AgentBuildable>
 
-          <AgentBuildable
-            id="nav-actions"
-            controller={controller}
-            isHero
-            dimW={168}
-            dimH={32}
-          >
-            {({ p }) => (
-              <div className="flex items-center gap-2">
-                <Link
-                  href={isAuthenticated ? "/dashboard" : "/login"}
-                  className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-3 font-mono text-[11px] font-semibold tracking-wide text-[var(--ww-text)] underline decoration-[#CDF22B] decoration-2 underline-offset-4 transition-colors hover:bg-[var(--ww-surface-hover)]"
-                >
-                  <span>
-                    <TypedBuildText
-                      text={isAuthenticated ? "DASHBOARD" : "DISPATCH"}
-                      progress={p}
-                      start={0.28}
-                      end={0.85}
-                      showCaret={false}
-                    />
-                  </span>
-                  <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                </Link>
-                <ThemeToggle />
-              </div>
-            )}
-          </AgentBuildable>
+          <div className="flex items-center gap-2">
+            <BuildProgressBadge controller={controller} />
+            <AgentBuildable
+              id="nav-actions"
+              controller={controller}
+              isHero
+              dimW={168}
+              dimH={32}
+            >
+              {({ p }) => (
+                <div className="flex items-center gap-2">
+                  <Link
+                    href={isAuthenticated ? "/dashboard" : "/login"}
+                    className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-3 font-mono text-[11px] font-semibold tracking-wide text-[var(--ww-text)] underline decoration-[#CDF22B] decoration-2 underline-offset-4 transition-colors hover:bg-[var(--ww-surface-hover)]"
+                  >
+                    <span>
+                      <TypedBuildText
+                        text={isAuthenticated ? "DASHBOARD" : "DISPATCH"}
+                        progress={p}
+                        start={0.28}
+                        end={0.85}
+                        showCaret={false}
+                      />
+                    </span>
+                    <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                  </Link>
+                  <ThemeToggle />
+                </div>
+              )}
+            </AgentBuildable>
+          </div>
         </nav>
       </header>
 

@@ -87,6 +87,8 @@ export function ClerkThemedProvider({
       <ClerkProvider
         signInUrl="/login"
         signUpUrl="/signup"
+        signInFallbackRedirectUrl="/dashboard"
+        signUpFallbackRedirectUrl="/dashboard"
         afterSignOutUrl="/login"
         appearance={appearance}
       >

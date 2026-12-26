@@ -38,6 +38,8 @@ export function SignOutButton({
     try {
       await fetch("/auth/signout", { method: "POST", credentials: "include" });
     } finally {
+      // Full document navigation clears client/router caches after session revocation
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.href = "/login";
     }
   };

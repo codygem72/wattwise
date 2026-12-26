@@ -19,16 +19,17 @@ export default async function AnalyticsPage() {
   };
   let initialError: string | null = null;
 
-  const [profileRes, analyticsRes] = await Promise.all([
-    getOwnProfile(supabase, user.id).catch(() => null),
-    getUserAnalyticsReport(supabase, user.id, { preset: "all" }, "INR").catch(
-      () => null,
-    ),
-  ]);
-
+  const profileRes = await getOwnProfile(supabase, user.id).catch(() => null);
   if (profileRes?.preferred_currency) {
     preferredCurrency = profileRes.preferred_currency;
   }
+
+  const analyticsRes = await getUserAnalyticsReport(
+    supabase,
+    user.id,
+    { preset: "all" },
+    preferredCurrency,
+  ).catch(() => null);
 
   if (analyticsRes) {
     initialData =

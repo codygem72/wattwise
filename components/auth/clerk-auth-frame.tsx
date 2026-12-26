@@ -440,6 +440,7 @@ export function ClerkSignInClient() {
         routing="hash"
         signUpUrl="/signup"
         fallbackRedirectUrl={redirectTo}
+        signUpFallbackRedirectUrl={redirectTo}
         fallback={<ClerkMountFallback />}
       />
     </ClerkAuthFrame>
@@ -471,7 +472,9 @@ export function ClerkSignUpClient() {
       <SignUp
         routing="hash"
         signInUrl="/login"
+        forceRedirectUrl="/dashboard"
         fallbackRedirectUrl="/dashboard"
+        signInFallbackRedirectUrl="/dashboard"
         fallback={<ClerkMountFallback />}
       />
     </ClerkAuthFrame>
