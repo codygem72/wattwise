@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Caveat, Inter, JetBrains_Mono } from "next/font/google";
 import { cookies } from "next/headers";
 import { ClerkThemedProvider } from "@/components/theme/clerk-themed-provider";
 import {
@@ -13,6 +13,18 @@ import "./globals.css";
 const inter = Inter({
   subsets: ["latin"],
   variable: "--font-inter",
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  variable: "--font-mono",
+  display: "swap",
+});
+
+const caveat = Caveat({
+  subsets: ["latin"],
+  variable: "--font-script",
   display: "swap",
 });
 
@@ -34,13 +46,13 @@ export default async function RootLayout({
   const cookieStore = await cookies();
   const cookieTheme = cookieStore.get("wattwise-theme")?.value;
   const initialTheme: WattWiseTheme =
-    cookieTheme === "dark" ? "dark" : "light";
+    cookieTheme === "light" ? "light" : "dark";
 
   return (
     <html
       lang="en"
       data-theme={initialTheme}
-      className={`${inter.variable} ${initialTheme}`}
+      className={`${inter.variable} ${jetbrainsMono.variable} ${caveat.variable} ${initialTheme}`}
       suppressHydrationWarning
     >
       <body className="min-h-screen bg-[var(--background)] font-sans text-[var(--foreground)] antialiased">

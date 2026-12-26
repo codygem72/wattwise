@@ -27,17 +27,17 @@ export function ClerkThemedProvider({
       appearance={{
         variables: isDark
           ? {
-              colorPrimary: "#CDF22B",
-              colorBackground: "#101216",
-              colorForeground: "#FAF8F3",
-              colorMutedForeground: "#A8A59E",
-              colorInput: "#08090B",
-              colorInputForeground: "#FAF8F3",
-              colorNeutral: "#FAF8F3",
+              colorPrimary: "#EF233C",
+              colorBackground: "#0B0C0F",
+              colorForeground: "#F5F5F7",
+              colorMutedForeground: "#8A8F98",
+              colorInput: "#050506",
+              colorInputForeground: "#F5F5F7",
+              colorNeutral: "#F5F5F7",
               borderRadius: "0.75rem",
             }
           : {
-              colorPrimary: "#CDF22B",
+              colorPrimary: "#EF233C",
               colorBackground: "#FFFFFF",
               colorForeground: "#08090B",
               colorMutedForeground: "#555760",
@@ -48,29 +48,29 @@ export function ClerkThemedProvider({
             },
         elements: {
           cardBox: {
-            backgroundColor: isDark ? "#101216" : "#FFFFFF",
-            borderColor: isDark ? "#262932" : "#DCD8CC",
+            backgroundColor: isDark ? "#0B0C0F" : "#FFFFFF",
+            borderColor: isDark ? "#1E2028" : "#DCD8CC",
           },
           card: {
-            backgroundColor: isDark ? "#101216" : "#FFFFFF",
-            color: isDark ? "#FAF8F3" : "#08090B",
+            backgroundColor: isDark ? "#0B0C0F" : "#FFFFFF",
+            color: isDark ? "#F5F5F7" : "#08090B",
           },
           footer: {
-            backgroundColor: isDark ? "#101216" : "#FFFFFF",
+            backgroundColor: isDark ? "#0B0C0F" : "#FFFFFF",
             backgroundImage: "none",
-            borderTopColor: isDark ? "#262932" : "#DCD8CC",
+            borderTopColor: isDark ? "#1E2028" : "#DCD8CC",
           },
           footerAction: {
-            backgroundColor: isDark ? "#101216" : "#FFFFFF",
+            backgroundColor: isDark ? "#0B0C0F" : "#FFFFFF",
           },
           badge: {
-            backgroundColor: isDark ? "#181B22" : "#F2EFE7",
-            color: isDark ? "#A8A59E" : "#555760",
-            borderColor: isDark ? "#262932" : "#DCD8CC",
+            backgroundColor: isDark ? "#12141A" : "#F2EFE7",
+            color: isDark ? "#8A8F98" : "#555760",
+            borderColor: isDark ? "#1E2028" : "#DCD8CC",
           },
           formButtonPrimary: {
-            backgroundColor: "#CDF22B",
-            color: "#08090B",
+            backgroundColor: "#EF233C",
+            color: "#FFFFFF",
           },
         },
       }}

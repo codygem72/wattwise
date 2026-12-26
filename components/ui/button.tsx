@@ -10,7 +10,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_2px_10px_rgba(205,242,43,0.22)] hover:bg-[var(--ww-lime-hover)] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_4px_14px_rgba(205,242,43,0.34)]",
+          "bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_2px_12px_rgba(239,35,60,0.28)] hover:bg-[var(--ww-lime-hover)] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_4px_16px_rgba(239,35,60,0.38)]",
         secondary:
           "bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] shadow-sm hover:bg-[var(--ww-surface-hover)]",
         ghost:

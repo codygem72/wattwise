@@ -314,6 +314,18 @@ export class GroqAIProvider implements AIProvider {
           message: "AI provider rate limit reached. Wait a moment and retry.",
         };
       }
+      if (
+        msg.includes("404") ||
+        msg.includes("does not exist") ||
+        msg.includes("model_not_found")
+      ) {
+        return {
+          ok: false,
+          reasonCode: "AI_PROVIDER_ERROR",
+          message:
+            "The configured AI model is unavailable on the provider. Update GROQ_MODEL and retry.",
+        };
+      }
       return {
         ok: false,
         reasonCode: "AI_PROVIDER_ERROR",
