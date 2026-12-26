@@ -14,6 +14,7 @@ import {
 } from "@/components/shared/state-views";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { NumberOdometer } from "@/components/ui/motion";
 import {
   Card,
   CardContent,
@@ -92,6 +93,9 @@ export function TariffsWorkspace({
   const [sampleKwh, setSampleKwh] = React.useState("250");
   const [formError, setFormError] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
+  const [collapsingTariffId, setCollapsingTariffId] = React.useState<
+    string | null
+  >(null);
 
   const [deleteTarget, setDeleteTarget] =
     React.useState<TariffProfileWithSlabs | null>(null);
@@ -316,13 +320,19 @@ export function TariffsWorkspace({
         pushToast({ title: "Could not delete tariff", tone: "error" });
         return;
       }
+      const deletedId = deleteTarget.id;
       pushToast({
         title: "Tariff deleted",
         description: deleteTarget.name,
         tone: "success",
       });
       setDeleteTarget(null);
-      await refreshTariffs();
+      setCollapsingTariffId(deletedId);
+      window.setTimeout(() => {
+        setTariffs((prev) => prev.filter((item) => item.id !== deletedId));
+        setCollapsingTariffId(null);
+        void refreshTariffs();
+      }, 220);
     } catch {
       pushToast({ title: "Network error", tone: "error" });
     } finally {
@@ -706,10 +716,12 @@ export function TariffsWorkspace({
                       Estimated total ({livePreview.result.slabMode} mode)
                     </p>
                     <p className="mt-1 text-2xl font-semibold tabular-nums text-[var(--ww-accent)]">
-                      {formatCurrency(
-                        livePreview.result.estimatedTotal,
-                        livePreview.result.currency,
-                      )}
+                      <NumberOdometer
+                        value={formatCurrency(
+                          livePreview.result.estimatedTotal,
+                          livePreview.result.currency,
+                        )}
+                      />
                     </p>
                   </div>
 
@@ -717,19 +729,23 @@ export function TariffsWorkspace({
                     <div className="flex justify-between">
                       <dt className="text-[var(--ww-text-muted)]">Energy charge</dt>
                       <dd className="text-[var(--ww-text)]">
-                        {formatCurrency(
-                          livePreview.result.energyCharge,
-                          livePreview.result.currency,
-                        )}
+                        <NumberOdometer
+                          value={formatCurrency(
+                            livePreview.result.energyCharge,
+                            livePreview.result.currency,
+                          )}
+                        />
                       </dd>
                     </div>
                     <div className="flex justify-between">
                       <dt className="text-[var(--ww-text-muted)]">Fixed charge</dt>
                       <dd className="text-[var(--ww-text)]">
-                        {formatCurrency(
-                          livePreview.result.fixedCharge,
-                          livePreview.result.currency,
-                        )}
+                        <NumberOdometer
+                          value={formatCurrency(
+                            livePreview.result.fixedCharge,
+                            livePreview.result.currency,
+                          )}
+                        />
                       </dd>
                     </div>
                     <div className="flex justify-between">
@@ -737,10 +753,12 @@ export function TariffsWorkspace({
                         Additional flat charge
                       </dt>
                       <dd className="text-[var(--ww-text)]">
-                        {formatCurrency(
-                          livePreview.result.additionalFlatCharge,
-                          livePreview.result.currency,
-                        )}
+                        <NumberOdometer
+                          value={formatCurrency(
+                            livePreview.result.additionalFlatCharge,
+                            livePreview.result.currency,
+                          )}
+                        />
                       </dd>
                     </div>
                     <div className="flex justify-between">
@@ -748,10 +766,12 @@ export function TariffsWorkspace({
                         Percentage duty ({livePreview.result.additionalPercentRate}%)
                       </dt>
                       <dd className="text-[var(--ww-text)]">
-                        {formatCurrency(
-                          livePreview.result.percentageCharge,
-                          livePreview.result.currency,
-                        )}
+                        <NumberOdometer
+                          value={formatCurrency(
+                            livePreview.result.percentageCharge,
+                            livePreview.result.currency,
+                          )}
+                        />
                       </dd>
                     </div>
                   </dl>
@@ -810,7 +830,13 @@ export function TariffsWorkspace({
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {tariffs.map((t) => (
-            <Card key={t.id}>
+            <Card
+              key={t.id}
+              data-collapsing={
+                collapsingTariffId === t.id ? "true" : undefined
+              }
+              className="ww-collapsible-card"
+            >
               <CardHeader className="flex flex-row items-start justify-between gap-2">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">

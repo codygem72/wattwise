@@ -20,6 +20,7 @@ import {
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { ThemeToggle } from "@/components/theme/theme-provider";
 import { Button } from "@/components/ui/button";
+import { TextDecode } from "@/components/ui/motion";
 import { cn } from "@/lib/utils";
 import type { NavItem } from "@/types";
 
@@ -216,7 +217,7 @@ export function AppShell({
               </Button>
               <div className="min-w-0">
                 <h1 className="truncate text-lg font-semibold tracking-tight text-[var(--ww-text)] sm:text-xl">
-                  {pageTitle}
+                  <TextDecode text={pageTitle} />
                 </h1>
                 <p className="hidden truncate text-xs text-[var(--ww-text-muted)] sm:block">
                   {pageSubtitle}

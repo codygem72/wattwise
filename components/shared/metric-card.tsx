@@ -1,5 +1,6 @@
 import * as React from "react";
 import { Card, CardContent } from "@/components/ui/card";
+import { NumberOdometer } from "@/components/ui/motion";
 import { cn } from "@/lib/utils";
 
 export interface MetricCardProps {
@@ -51,9 +52,10 @@ export function MetricCard({
           ) : null}
         </div>
         <div className="mt-3 flex items-baseline gap-1.5">
-          <span className="tabular-nums text-2xl font-semibold tracking-tight text-[var(--ww-text)] sm:text-3xl">
-            {value}
-          </span>
+          <NumberOdometer
+            value={value}
+            className="text-2xl font-semibold tracking-tight text-[var(--ww-text)] sm:text-3xl"
+          />
           {unit ? (
             <span className="text-xs font-medium text-[var(--ww-text-muted)]">
               {unit}

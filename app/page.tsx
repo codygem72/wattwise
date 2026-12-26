@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AppShell } from "@/components/layout/app-shell";
+import { TextDecode } from "@/components/ui/motion";
 import { getCurrentUser } from "@/lib/auth/session";
 import { Activity, FileSpreadsheet, ShieldCheck } from "lucide-react";
 
@@ -44,7 +45,7 @@ export default async function HomePage() {
                 WattWise · Energy Analytics
               </p>
               <h2 className="text-2xl font-semibold tracking-tight text-[var(--ww-text)]">
-                Electricity Bill Analysis &amp; Consumption Anomaly Assistant
+                <TextDecode text="Electricity Bill Analysis & Consumption Anomaly Assistant" />
               </h2>
               <p className="max-w-2xl text-sm text-[var(--ww-text-muted)]">
                 Sign in to manage verified electricity bills, review daily

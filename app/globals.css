@@ -263,6 +263,52 @@ body {
   -webkit-overflow-scrolling: touch;
 }
 
+/* Delete collapse: row folds away smoothly and list closes the gap */
+.ww-collapsible-card {
+  overflow: hidden;
+  transform-origin: top center;
+  max-height: 420px;
+  transition:
+    max-height 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease,
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    margin 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    padding 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-width 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ww-collapsible-card[data-collapsing="true"] {
+  max-height: 0 !important;
+  opacity: 0 !important;
+  transform: scaleY(0.72) translateY(-4px);
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+  border-width: 0 !important;
+  pointer-events: none;
+}
+
+tr[data-collapsing="true"] > td {
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  border-bottom-width: 0 !important;
+  line-height: 0 !important;
+  opacity: 0;
+  transform: scaleY(0.4);
+  transition:
+    padding 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 160ms ease,
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+tr[data-collapsing="true"] > td > * {
+  max-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: max-height 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

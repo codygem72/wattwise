@@ -84,6 +84,9 @@ export function BillsWorkspace({
   const [error, setError] = React.useState<string | null>(initialError);
 
   const [billToDelete, setBillToDelete] = React.useState<BillRow | null>(null);
+  const [collapsingBillId, setCollapsingBillId] = React.useState<string | null>(
+    null,
+  );
   const [deleting, setDeleting] = React.useState(false);
 
   const fetchBills = React.useCallback(
@@ -172,13 +175,19 @@ export function BillsWorkspace({
         return;
       }
 
+      const deletedId = billToDelete.id;
       pushToast({
         title: "Bill deleted",
         description: `${billToDelete.provider_name} (${billToDelete.billing_period_start} to ${billToDelete.billing_period_end}) removed.`,
         tone: "success",
       });
       setBillToDelete(null);
-      await fetchBills(pagination.page);
+      setCollapsingBillId(deletedId);
+      window.setTimeout(() => {
+        setBills((prev) => prev.filter((item) => item.id !== deletedId));
+        setCollapsingBillId(null);
+        void fetchBills(pagination.page);
+      }, 220);
     } catch {
       pushToast({
         title: "Network error",
@@ -378,7 +387,12 @@ export function BillsWorkspace({
                   );
 
                   return (
-                    <TableRow key={bill.id}>
+                    <TableRow
+                      key={bill.id}
+                      data-collapsing={
+                        collapsingBillId === bill.id ? "true" : undefined
+                      }
+                    >
                       <TableCell>
                         <div className="font-medium tabular-nums">
                           {bill.billing_period_start} → {bill.billing_period_end}

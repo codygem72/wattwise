@@ -20,6 +20,7 @@ import {
 } from "@/components/assistant/voice-controls";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { TextDecode } from "@/components/ui/motion";
 import {
   Card,
   CardContent,
@@ -446,9 +447,11 @@ export function AssistantWorkspace({
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ww-text-muted)]">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-semibold text-[var(--ww-text)]">
-                            {msg.role === "user"
-                              ? "You"
-                              : "WattWise Assistant"}
+                            {msg.role === "user" ? (
+                              "You"
+                            ) : (
+                              <TextDecode text="WattWise Assistant" />
+                            )}
                           </span>
                           {msg.model ? (
                             <Badge variant="neutral">{msg.model}</Badge>
