@@ -79,6 +79,39 @@ function commitTheme(nextTheme: WattWiseTheme) {
   themeListeners.forEach((listener) => listener());
 }
 
+const SPLATTER_MASK_SVG = [
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">',
+  '<g fill="#000">',
+  // Solid core ensuring 100% viewport fill at full expansion
+  '<circle cx="100" cy="100" r="52"/>',
+  // Scalloped paint-splatter perimeter lobes
+  '<circle cx="100" cy="46" r="15"/><circle cx="122" cy="49" r="13"/>',
+  '<circle cx="141" cy="60" r="16"/><circle cx="152" cy="79" r="13"/>',
+  '<circle cx="155" cy="101" r="15"/><circle cx="150" cy="123" r="14"/>',
+  '<circle cx="138" cy="142" r="15"/><circle cx="119" cy="152" r="13"/>',
+  '<circle cx="98" cy="155" r="16"/><circle cx="76" cy="150" r="14"/>',
+  '<circle cx="58" cy="138" r="15"/><circle cx="48" cy="118" r="14"/>',
+  '<circle cx="45" cy="96" r="15"/><circle cx="51" cy="75" r="13"/>',
+  '<circle cx="64" cy="57" r="16"/><circle cx="82" cy="48" r="13"/>',
+  // Secondary medium splatter blobs
+  '<circle cx="108" cy="31" r="7.5"/><circle cx="154" cy="48" r="8"/>',
+  '<circle cx="171" cy="92" r="7"/><circle cx="158" cy="144" r="8.5"/>',
+  '<circle cx="116" cy="171" r="7.5"/><circle cx="64" cy="166" r="8"/>',
+  '<circle cx="32" cy="126" r="7.5"/><circle cx="34" cy="70" r="8"/>',
+  '<circle cx="68" cy="35" r="7"/>',
+  // Outer flying droplets ahead of the splash wave
+  '<circle cx="94" cy="15" r="4"/><circle cx="134" cy="21" r="4.5"/>',
+  '<circle cx="176" cy="36" r="3.5"/><circle cx="187" cy="72" r="4.5"/>',
+  '<circle cx="184" cy="122" r="4"/><circle cx="171" cy="165" r="5"/>',
+  '<circle cx="135" cy="186" r="4"/><circle cx="86" cy="185" r="4.5"/>',
+  '<circle cx="43" cy="176" r="3.8"/><circle cx="17" cy="145" r="4.5"/>',
+  '<circle cx="14" cy="98" r="4"/><circle cx="20" cy="46" r="4.8"/>',
+  '<circle cx="52" cy="18" r="3.8"/>',
+  '</g></svg>',
+].join("");
+
+const SPLATTER_MASK_DATA_URL = `url("data:image/svg+xml;utf8,${encodeURIComponent(SPLATTER_MASK_SVG)}")`;
+
 function getInkOrigin(originEl?: HTMLElement | null): {
   x: number;
   y: number;
@@ -185,6 +218,7 @@ let activeViewTransition: {
 let activeWipeAnimation: Animation | null = null;
 let transitionSeq = 0;
 let pendingTheme: WattWiseTheme | null = null;
+let pendingFallbackTimer = 0;
 
 function transitionThemeWithInkWipe(
   nextTheme: WattWiseTheme,
@@ -201,6 +235,10 @@ function transitionThemeWithInkWipe(
     return;
   }
   pendingTheme = nextTheme;
+  if (pendingFallbackTimer) {
+    window.clearTimeout(pendingFallbackTimer);
+    pendingFallbackTimer = 0;
+  }
 
   const prefersReduced =
     typeof window !== "undefined" &&
@@ -239,8 +277,20 @@ function transitionThemeWithInkWipe(
     // Ignore errors when cancelling prior transition
   }
 
+  // Failsafe: if browser skips/aborts callback during rapid clicking, still apply theme
+  pendingFallbackTimer = window.setTimeout(() => {
+    if (seq === transitionSeq && pendingTheme === nextTheme) {
+      pendingTheme = null;
+      commitTheme(nextTheme);
+    }
+  }, 90);
+
   try {
     const apply = () => {
+      if (pendingFallbackTimer) {
+        window.clearTimeout(pendingFallbackTimer);
+        pendingFallbackTimer = 0;
+      }
       pendingTheme = null;
       try {
         flushSync(() => {
@@ -254,26 +304,42 @@ function transitionThemeWithInkWipe(
     const transition = doc.startViewTransition(apply);
     activeViewTransition = transition;
 
+    // Core radius in SVG viewBox is 52/200 = 0.26 of mask size -> scale 4.1x covers all corners
+    const startSize = 24;
+    const endSize = Math.ceil(radius * 4.1);
+    const startX = (x - startSize / 2).toFixed(1);
+    const startY = (y - startSize / 2).toFixed(1);
+    const endX = (x - endSize / 2).toFixed(1);
+    const endY = (y - endSize / 2).toFixed(1);
+
     void transition.ready
       .then(() => {
         if (seq !== transitionSeq) return;
-        triggerSplashDroplets(x, y, nextTheme);
         activeWipeAnimation = document.documentElement.animate(
+          [
+            {
+              maskImage: SPLATTER_MASK_DATA_URL,
+              maskSize: `${startSize}px ${startSize}px`,
+              maskPosition: `${startX}px ${startY}px`,
+            },
+            {
+              maskImage: SPLATTER_MASK_DATA_URL,
+              maskSize: `${endSize}px ${endSize}px`,
+              maskPosition: `${endX}px ${endY}px`,
+            },
+          ],
           {
-            clipPath: [
-              `circle(0px at ${x}px ${y}px)`,
-              `circle(${radius}px at ${x}px ${y}px)`,
-            ],
-          },
-          {
-            duration: 620,
-            easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+            duration: 780,
+            easing: "cubic-bezier(0.22, 0.86, 0.36, 1)",
             pseudoElement: "::view-transition-new(root)",
           },
         );
       })
       .catch(() => {
-        // Ignore cancelled transitions; theme was already committed cleanly
+        if (seq === transitionSeq && pendingTheme === nextTheme) {
+          pendingTheme = null;
+          commitTheme(nextTheme);
+        }
       })
       .finally(() => {
         if (activeViewTransition === transition) {
@@ -347,10 +413,8 @@ export function useTheme(): ThemeContextValue {
 
 export function ThemeToggle({
   className,
-  compact = false,
 }: {
   className?: string;
-  compact?: boolean;
 }) {
   const { theme, toggleTheme } = useTheme();
   const isDark = theme === "dark";
@@ -360,18 +424,30 @@ export function ThemeToggle({
       type="button"
       onClick={(e) => toggleTheme(e.currentTarget)}
       aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
-      title={isDark ? "Switch to light theme (Soft Ivory)" : "Switch to dark theme (Midnight Black)"}
+      title={
+        isDark
+          ? "Switch to light theme (Soft Ivory)"
+          : "Switch to dark theme (Midnight Black)"
+      }
       className={cn(
-        "inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-2.5 text-xs font-medium text-[var(--ww-text)] transition-colors hover:bg-[var(--ww-surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
+        "relative inline-flex h-8 w-14 shrink-0 items-center rounded-full border border-[var(--border)] bg-[var(--ww-surface-elevated)] p-0.5 transition-colors duration-200 hover:bg-[var(--ww-surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
         className,
       )}
     >
-      {isDark ? (
-        <Sun className="h-3.5 w-3.5 text-[var(--ww-lime)]" aria-hidden="true" />
-      ) : (
-        <Moon className="h-3.5 w-3.5 text-[var(--ww-text)]" aria-hidden="true" />
-      )}
-      {!compact ? <span>{isDark ? "Light" : "Dark"}</span> : null}
+      <span
+        className={cn(
+          "flex h-6 w-6 items-center justify-center rounded-full shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]",
+          isDark
+            ? "translate-x-6 bg-[#CDF22B] text-[#08090B]"
+            : "translate-x-0 bg-[#FFFFFF] text-[#08090B]",
+        )}
+      >
+        {isDark ? (
+          <Moon className="h-3.5 w-3.5" aria-hidden="true" />
+        ) : (
+          <Sun className="h-3.5 w-3.5" aria-hidden="true" />
+        )}
+      </span>
     </button>
   );
 }
