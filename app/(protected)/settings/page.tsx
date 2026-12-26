@@ -2,6 +2,7 @@ import { LogOut } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { ApiKeysManager } from "@/components/settings/api-keys-manager";
 import { ProfileSettingsForm } from "@/components/settings/profile-settings-form";
+import { ErrorState } from "@/components/shared/state-views";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -23,10 +24,21 @@ export default async function SettingsPage() {
   let initialKeys: SanitizedApiKey[] = [];
   let apiKeysError: string | null = null;
 
-  const [profile, keysResult] = await Promise.all([
-    getOwnProfile(supabase, user.id),
+  const [profileResult, keysResult] = await Promise.all([
+    getOwnProfile(supabase, user.id)
+      .then((data) => ({ data, error: null as string | null }))
+      .catch((err: unknown) => ({
+        data: null,
+        error:
+          err instanceof Error
+            ? err.message
+            : "Unable to load profile from Supabase.",
+      })),
     listUserApiKeys(supabase, user.id).catch(() => null),
   ]);
+
+  const profile = profileResult.data;
+  const profileError = profileResult.error;
 
   if (keysResult) {
     initialKeys = keysResult;
@@ -52,10 +64,19 @@ export default async function SettingsPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <ProfileSettingsForm
-              email={user.email ?? null}
-              initialProfile={profile}
-            />
+            {profile ? (
+              <ProfileSettingsForm
+                email={user.email ?? null}
+                initialProfile={profile}
+              />
+            ) : (
+              <ErrorState
+                description={
+                  profileError ??
+                  "Unable to load profile from Supabase. Ensure Clerk + Supabase Third-Party Auth and database migrations are configured."
+                }
+              />
+            )}
           </CardContent>
         </Card>
 

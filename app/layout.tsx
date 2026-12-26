@@ -53,6 +53,26 @@ export default function RootLayout({
           colorInputForeground: "#f1f5f9",
           borderRadius: "0.75rem",
         },
+        elements: {
+          card: "bg-[#111c2e] border border-[#263449] shadow-2xl",
+          headerTitle: "text-[#f1f5f9]",
+          headerSubtitle: "text-[#94a3b8]",
+          socialButtonsBlockButton:
+            "bg-[#17243a] border border-[#263449] text-[#f1f5f9] hover:bg-[#1e2f4a] hover:border-[#38bdf8]/40",
+          socialButtonsBlockButtonText: "text-[#f1f5f9] font-medium",
+          socialButtonsProviderIcon__google: "brightness-110",
+          dividerLine: "bg-[#263449]",
+          dividerText: "text-[#94a3b8]",
+          formFieldLabel: "text-[#e2e8f0]",
+          formFieldInput:
+            "bg-[#0b1220] border-[#263449] text-[#f1f5f9] placeholder:text-[#64748b]",
+          formButtonPrimary:
+            "bg-[#38bdf8] text-[#0b1220] hover:bg-[#7dd3fc] font-semibold",
+          footerActionText: "text-[#94a3b8]",
+          footerActionLink: "text-[#38bdf8] hover:text-[#7dd3fc]",
+          identityPreviewText: "text-[#f1f5f9]",
+          identityPreviewEditButton: "text-[#38bdf8]",
+        },
       }}
     >
       {content}
