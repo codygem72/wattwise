@@ -1,21 +1,15 @@
-import { SignUp } from "@clerk/nextjs";
+import * as React from "react";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { Zap } from "lucide-react";
 import { AuthCard } from "@/components/auth/auth-card";
-import { ClerkAuthFrame } from "@/components/auth/clerk-auth-frame";
+import {
+  ClerkLoadingPlaceholder,
+  ClerkSignUpClient,
+} from "@/components/auth/clerk-auth-frame";
 import { ThemeToggle } from "@/components/theme/theme-provider";
 import { isClerkConfigured } from "@/lib/auth/clerk-config";
-import { getFastAuthSummary } from "@/lib/auth/session";
 
-export const dynamic = "force-dynamic";
-
-export default async function SignupPage() {
-  const session = await getFastAuthSummary();
-  if (session.userId) {
-    redirect("/dashboard");
-  }
-
+export default function SignupPage() {
   if (!isClerkConfigured()) {
     return (
       <AuthCard
@@ -59,13 +53,15 @@ export default async function SignupPage() {
         </span>
       </Link>
 
-      <ClerkAuthFrame>
-        <SignUp
-          routing="hash"
-          signInUrl="/login"
-          fallbackRedirectUrl="/dashboard"
-        />
-      </ClerkAuthFrame>
+      <React.Suspense
+        fallback={
+          <div className="w-full max-w-md">
+            <ClerkLoadingPlaceholder />
+          </div>
+        }
+      >
+        <ClerkSignUpClient />
+      </React.Suspense>
     </div>
   );
 }

@@ -28,9 +28,17 @@ const clerkHandler = clerkMiddleware(async (auth, request) => {
 });
 
 export async function proxy(request: NextRequest, event: unknown) {
+  const { pathname, search } = request.nextUrl;
+  const protectedRoute = isProtectedRoute(pathname);
+  const authRoute = isAuthRoute(pathname);
+
+  // Skip Clerk middleware completely on public non-API pages (e.g. /) for instant CDN delivery
+  if (!protectedRoute && !authRoute && !pathname.startsWith("/api/")) {
+    return NextResponse.next();
+  }
+
   if (!isClerkConfigured()) {
-    const { pathname, search } = request.nextUrl;
-    if (isProtectedRoute(pathname)) {
+    if (protectedRoute) {
       const loginUrl = new URL("/login", request.url);
       loginUrl.searchParams.set("redirectTo", `${pathname}${search}`);
       return NextResponse.redirect(loginUrl);

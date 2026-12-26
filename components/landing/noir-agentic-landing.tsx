@@ -2,7 +2,9 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useAuth, useUser } from "@clerk/nextjs";
 import { ArrowRight, ArrowUpRight, Check, Copy } from "lucide-react";
+import { useClerkAvailable } from "@/components/theme/clerk-themed-provider";
 import { ThemeToggle } from "@/components/theme/theme-provider";
 import { cn } from "@/lib/utils";
 
@@ -652,12 +654,12 @@ function useAgentBuildController(reducedMotion: boolean): BuildController {
     return () => window.cancelAnimationFrame(raf);
   }, [reducedMotion, store]);
 
-  // Single-pass 60-120fps Hero assembly (~1.55s)
+  // Single-pass 60-120fps Hero assembly (~1.1s so Hero & DISPATCH settle briskly)
   React.useEffect(() => {
     if (reducedMotion || typeof window === "undefined") return;
     let raf = 0;
     let start: number | null = null;
-    const duration = 1550;
+    const duration = 1100;
 
     const tick = (now: number) => {
       if (start === null) start = now;
@@ -994,10 +996,39 @@ function AgentBuildable({
   );
 }
 
+function ClerkSessionSync({
+  onResolve,
+}: {
+  onResolve: (state: { isAuth: boolean; email: string | null }) => void;
+}) {
+  const { isLoaded, isSignedIn } = useAuth();
+  const { user } = useUser();
+
+  React.useEffect(() => {
+    if (!isLoaded) return;
+    const email =
+      user?.primaryEmailAddress?.emailAddress ??
+      user?.emailAddresses?.[0]?.emailAddress ??
+      null;
+    onResolve({ isAuth: Boolean(isSignedIn), email });
+  }, [isLoaded, isSignedIn, user, onResolve]);
+
+  return null;
+}
+
 export function NoirAgenticLanding({
-  isAuthenticated,
-  userEmail,
+  isAuthenticated: initialAuth,
+  userEmail: initialEmail = null,
 }: NoirAgenticLandingProps) {
+  const clerkAvailable = useClerkAvailable();
+  const [clientAuth, setClientAuth] = React.useState<{
+    isAuth: boolean;
+    email: string | null;
+  } | null>(null);
+
+  const isAuthenticated = clientAuth ? clientAuth.isAuth : initialAuth;
+  const userEmail = clientAuth ? clientAuth.email : initialEmail;
+
   const reducedMotion = React.useSyncExternalStore(
     subscribeReducedMotion,
     getReducedMotionSnapshot,
@@ -1156,6 +1187,7 @@ export function NoirAgenticLanding({
 
   return (
     <div className="relative min-h-screen overflow-x-clip bg-[var(--background)] text-[var(--foreground)] selection:bg-[#CDF22B] selection:text-[#08090B]">
+      {clerkAvailable ? <ClerkSessionSync onResolve={setClientAuth} /> : null}
       {/* Background Outlined Watermark */}
       <div
         aria-hidden="true"

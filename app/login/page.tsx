@@ -1,29 +1,15 @@
-import { SignIn } from "@clerk/nextjs";
+import * as React from "react";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { Zap } from "lucide-react";
 import { AuthCard } from "@/components/auth/auth-card";
-import { ClerkAuthFrame } from "@/components/auth/clerk-auth-frame";
+import {
+  ClerkLoadingPlaceholder,
+  ClerkSignInClient,
+} from "@/components/auth/clerk-auth-frame";
 import { ThemeToggle } from "@/components/theme/theme-provider";
 import { isClerkConfigured } from "@/lib/auth/clerk-config";
-import { getFastAuthSummary } from "@/lib/auth/session";
-import { sanitizeRedirectPath } from "@/lib/validation/auth";
 
-export const dynamic = "force-dynamic";
-
-export default async function LoginPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ redirectTo?: string; error?: string }>;
-}) {
-  const params = await searchParams;
-  const session = await getFastAuthSummary();
-  const redirectTo = sanitizeRedirectPath(params.redirectTo, "/dashboard");
-
-  if (session.userId) {
-    redirect(redirectTo);
-  }
-
+export default function LoginPage() {
   if (!isClerkConfigured()) {
     return (
       <AuthCard
@@ -67,13 +53,15 @@ export default async function LoginPage({
         </span>
       </Link>
 
-      <ClerkAuthFrame>
-        <SignIn
-          routing="hash"
-          signUpUrl="/signup"
-          fallbackRedirectUrl={redirectTo}
-        />
-      </ClerkAuthFrame>
+      <React.Suspense
+        fallback={
+          <div className="w-full max-w-md">
+            <ClerkLoadingPlaceholder />
+          </div>
+        }
+      >
+        <ClerkSignInClient />
+      </React.Suspense>
     </div>
   );
 }

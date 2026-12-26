@@ -1,15 +1,13 @@
 import type { Metadata } from "next";
 import { Caveat, Inter, JetBrains_Mono } from "next/font/google";
-import { cookies } from "next/headers";
 import Script from "next/script";
 import { ClerkThemedProvider } from "@/components/theme/clerk-themed-provider";
-import {
-  ThemeProvider,
-  type WattWiseTheme,
-  type WattWiseThemePreference,
-} from "@/components/theme/theme-provider";
+import { ThemeProvider } from "@/components/theme/theme-provider";
 import { ToastProvider } from "@/components/ui/toast";
-import { isClerkPublicConfigured } from "@/lib/auth/clerk-config";
+import {
+  getClerkFrontendApiOrigin,
+  isClerkPublicConfigured,
+} from "@/lib/auth/clerk-config";
 import "./globals.css";
 
 const inter = Inter({
@@ -39,38 +37,31 @@ export const metadata: Metadata = {
     "Analyze electricity bills, track daily kWh consumption, detect explainable usage anomalies, forecast future demand, and estimate tariff costs.",
 };
 
-export default async function RootLayout({
+export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   const clerkEnabled = isClerkPublicConfigured();
-  const cookieStore = await cookies();
-  const cookieMode = cookieStore.get("wattwise-theme-mode")?.value;
-  const cookieTheme = cookieStore.get("wattwise-theme")?.value;
-  const initialPreference: WattWiseThemePreference =
-    cookieMode === "light" || cookieMode === "dark" ? cookieMode : "auto";
-  const initialTheme: WattWiseTheme =
-    initialPreference === "light" || initialPreference === "dark"
-      ? initialPreference
-      : cookieTheme === "dark"
-        ? "dark"
-        : "light";
+  const clerkOrigin = getClerkFrontendApiOrigin();
 
   return (
     <html
       lang="en"
-      data-theme={initialTheme}
-      data-theme-mode={initialPreference}
-      className={`${inter.variable} ${jetbrainsMono.variable} ${caveat.variable} ${initialTheme}`}
+      data-theme="light"
+      data-theme-mode="auto"
+      className={`${inter.variable} ${jetbrainsMono.variable} ${caveat.variable} light`}
       suppressHydrationWarning
     >
+      {clerkOrigin ? (
+        <head>
+          <link rel="preconnect" href={clerkOrigin} crossOrigin="anonymous" />
+          <link rel="dns-prefetch" href={clerkOrigin} />
+        </head>
+      ) : null}
       <body className="min-h-screen bg-[var(--background)] font-sans text-[var(--foreground)] antialiased">
         <Script src="/theme-init.js" strategy="beforeInteractive" />
-        <ThemeProvider
-          initialTheme={initialTheme}
-          initialPreference={initialPreference}
-        >
+        <ThemeProvider initialTheme="light" initialPreference="auto">
           <ClerkThemedProvider enabled={clerkEnabled}>
             <ToastProvider>{children}</ToastProvider>
           </ClerkThemedProvider>

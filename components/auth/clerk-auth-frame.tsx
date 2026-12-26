@@ -1,14 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { ClerkFailed, ClerkLoading } from "@clerk/nextjs";
+import { ClerkFailed, ClerkLoading, SignIn, SignUp } from "@clerk/nextjs";
 import { AlertCircle, Loader2, RefreshCw } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { sanitizeRedirectPath } from "@/lib/validation/auth";
 
-/**
- * Renders loading and error UI around Clerk <SignIn /> / <SignUp /> widgets
- * so the auth page never appears blank if Clerk JS is slow or blocked by browser privacy tools.
- */
-export function ClerkAuthFrame({ children }: { children: React.ReactNode }) {
+export function ClerkLoadingPlaceholder() {
   const [slowLoad, setSlowLoad] = React.useState(false);
 
   React.useEffect(() => {
@@ -19,42 +17,52 @@ export function ClerkAuthFrame({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
+    <div
+      role="status"
+      className="flex min-h-[320px] w-full flex-col items-center justify-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--ww-surface)] p-8 text-center shadow-sm"
+    >
+      <Loader2
+        className="h-5 w-5 animate-spin text-[var(--ww-accent)]"
+        aria-hidden="true"
+      />
+      <div className="space-y-1">
+        <p className="text-sm font-medium text-[var(--ww-text)]">
+          Loading secure authentication...
+        </p>
+        <p className="text-xs text-[var(--ww-text-muted)]">
+          Connecting to Clerk sign-in service
+        </p>
+      </div>
+      {slowLoad ? (
+        <div className="mt-2 space-y-2 border-t border-[var(--border)] pt-3 text-xs text-[var(--ww-text-muted)]">
+          <p>
+            Taking longer than expected. If Safari&apos;s Privacy / cross-site
+            tracking shield is enabled, disable it for{" "}
+            <code>wattwise-amber.vercel.app</code> or try Chrome.
+          </p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-3 text-xs font-medium text-[var(--ww-text)] hover:bg-[var(--ww-surface-hover)]"
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Reload page</span>
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Renders loading and error UI around Clerk <SignIn /> / <SignUp /> widgets
+ * so the auth page never appears blank if Clerk JS is slow or blocked by browser privacy tools.
+ */
+export function ClerkAuthFrame({ children }: { children: React.ReactNode }) {
+  return (
     <div className="flex w-full max-w-md flex-col items-center">
       <ClerkLoading>
-        <div
-          role="status"
-          className="flex w-full flex-col items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--ww-surface)] p-8 text-center shadow-sm"
-        >
-          <Loader2
-            className="h-5 w-5 animate-spin text-[var(--ww-accent)]"
-            aria-hidden="true"
-          />
-          <div className="space-y-1">
-            <p className="text-sm font-medium text-[var(--ww-text)]">
-              Loading secure authentication...
-            </p>
-            <p className="text-xs text-[var(--ww-text-muted)]">
-              Connecting to Clerk sign-in service
-            </p>
-          </div>
-          {slowLoad ? (
-            <div className="mt-2 space-y-2 border-t border-[var(--border)] pt-3 text-xs text-[var(--ww-text-muted)]">
-              <p>
-                Taking longer than expected. If Safari&apos;s Privacy /
-                cross-site tracking shield is enabled, disable it for{" "}
-                <code>wattwise-amber.vercel.app</code> or try Chrome.
-              </p>
-              <button
-                type="button"
-                onClick={() => window.location.reload()}
-                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-3 text-xs font-medium text-[var(--ww-text)] hover:bg-[var(--ww-surface-hover)]"
-              >
-                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Reload page</span>
-              </button>
-            </div>
-          ) : null}
-        </div>
+        <ClerkLoadingPlaceholder />
       </ClerkLoading>
 
       <ClerkFailed>
@@ -92,5 +100,35 @@ export function ClerkAuthFrame({ children }: { children: React.ReactNode }) {
 
       {children}
     </div>
+  );
+}
+
+export function ClerkSignInClient() {
+  const searchParams = useSearchParams();
+  const redirectTo = sanitizeRedirectPath(
+    searchParams.get("redirectTo") ?? undefined,
+    "/dashboard",
+  );
+
+  return (
+    <ClerkAuthFrame>
+      <SignIn
+        routing="hash"
+        signUpUrl="/signup"
+        fallbackRedirectUrl={redirectTo}
+      />
+    </ClerkAuthFrame>
+  );
+}
+
+export function ClerkSignUpClient() {
+  return (
+    <ClerkAuthFrame>
+      <SignUp
+        routing="hash"
+        signInUrl="/login"
+        fallbackRedirectUrl="/dashboard"
+      />
+    </ClerkAuthFrame>
   );
 }
