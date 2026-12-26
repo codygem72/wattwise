@@ -152,14 +152,187 @@ const MATRIX_MODULES = [
   },
 ] as const;
 
-interface BuildCursorSpec {
-  label: string;
+export const HERO_ELEMENT_IDS = [
+  "nav-brand",
+  "nav-links",
+  "nav-actions",
+  "hero-script",
+  "hero-wordmark",
+  "hero-pill",
+  "hero-pitch",
+  "hero-cta-primary",
+  "hero-cta-secondary",
+  "hero-kpi-1",
+  "hero-kpi-2",
+  "hero-kpi-3",
+  "hero-artwork-frame",
+  "hero-artwork-footer",
+  "hero-card-1",
+  "hero-card-2",
+  "hero-card-3",
+  "hero-stack",
+  "hero-index-bar",
+] as const;
+
+export const SCROLL_ELEMENT_IDS = [
+  "phil-eyebrow",
+  "phil-title",
+  "phil-para-1",
+  "phil-para-2",
+  "phil-quote",
+  "phil-ax-1",
+  "phil-ax-2",
+  "phil-ax-3",
+  "eng-pill",
+  "eng-title",
+  "eng-stat-1",
+  "eng-stat-2",
+  "eng-stat-3",
+  "eng-stat-4",
+  "eng-stack-bar",
+  "eng-panel",
+  "mat-eyebrow",
+  "mat-title",
+  "mat-filters",
+  "mat-#WW-01",
+  "mat-#WW-02",
+  "mat-#WW-03",
+  "mat-#WW-04",
+  "mat-#WW-05",
+  "mat-#WW-06",
+  "acc-eyebrow",
+  "acc-headline",
+  "acc-cta",
+  "acc-links",
+  "acc-footer",
+] as const;
+
+export type SpreadOrigin = "tl" | "tr" | "bl" | "br";
+
+export interface AgentIdentity {
+  slot: 0 | 1 | 2 | 3;
+  name: string;
   color: string;
-  desktopOnly?: boolean;
-  startX?: number;
-  startY?: number;
-  endX?: number;
-  endY?: number;
+  desktopOnly: boolean;
+}
+
+export interface ElementBuildPlan {
+  agentSlot: 0 | 1 | 2 | 3;
+  heroDelay: number;
+  scrollStagger: number;
+  spreadFrom: SpreadOrigin;
+  bendX: number;
+  bendY: number;
+  sweepEndX: number;
+  sweepEndY: number;
+}
+
+const AGENT_DEFINITIONS = [
+  { name: "Architect", color: "#CDF22B" },
+  { name: "Vector", color: "#38BDF8" },
+  { name: "Typesetter", color: "#F59E0B" },
+  { name: "Assembler", color: "#A855F7" },
+] as const;
+
+const SPREAD_ORIGINS: readonly SpreadOrigin[] = ["tl", "tr", "bl", "br"];
+
+function mulberry32(seed: number): () => number {
+  let a = (seed >>> 0) || 1;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function seededShuffle<T>(items: readonly T[], rng: () => number): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+/**
+ * Generates a unique, non-monotonous build schedule for each page load:
+ * - Shuffles which of the 4 cursor agents owns which UI sub-element.
+ * - Randomizes Hero build order & scroll stagger within the 60% completion window.
+ * - Varies box spread origins (tl/tr/bl/br) and cursor curve waypoints per element.
+ */
+export function createRandomizedBuildMap(seed: number): {
+  agents: readonly AgentIdentity[];
+  plans: Record<string, ElementBuildPlan>;
+} {
+  const rng = mulberry32(seed + 137);
+  const shuffledDefs = seededShuffle(AGENT_DEFINITIONS, rng);
+  const agents: AgentIdentity[] = shuffledDefs.map((def, idx) => ({
+    slot: idx as 0 | 1 | 2 | 3,
+    name: def.name,
+    color: def.color,
+    desktopOnly: idx >= 2,
+  }));
+
+  const plans: Record<string, ElementBuildPlan> = {};
+
+  // Navbar builds fast on load across randomized slots; rest of Hero shuffles completely
+  const navIds = HERO_ELEMENT_IDS.slice(0, 3);
+  const heroBodyIds = seededShuffle(HERO_ELEMENT_IDS.slice(3), rng);
+  const navSlots = seededShuffle([0, 1, 2, 3] as const, rng);
+  const perAgentCount = [0, 0, 0, 0];
+
+  navIds.forEach((id, i) => {
+    const slot = navSlots[i % 4];
+    perAgentCount[slot] += 1;
+    plans[id] = {
+      agentSlot: slot,
+      heroDelay: i * 0.025 + rng() * 0.02,
+      scrollStagger: 0,
+      spreadFrom: SPREAD_ORIGINS[Math.floor(rng() * SPREAD_ORIGINS.length)],
+      bendX: (rng() - 0.5) * 26,
+      bendY: (rng() - 0.5) * 18,
+      sweepEndX: 20 + rng() * 64,
+      sweepEndY: 22 + rng() * 54,
+    };
+  });
+
+  heroBodyIds.forEach((id, i) => {
+    const slot = ((i + Math.floor(rng() * 4)) % 4) as 0 | 1 | 2 | 3;
+    const queuePos = perAgentCount[slot];
+    perAgentCount[slot] += 1;
+    const spreadFrom =
+      SPREAD_ORIGINS[Math.floor(rng() * SPREAD_ORIGINS.length)];
+    plans[id] = {
+      agentSlot: slot,
+      heroDelay: Math.min(0.62, 0.05 + queuePos * 0.13 + rng() * 0.035),
+      scrollStagger: 0,
+      spreadFrom,
+      bendX: (rng() - 0.5) * 32,
+      bendY: (rng() - 0.5) * 26,
+      sweepEndX: 16 + rng() * 70,
+      sweepEndY: 18 + rng() * 62,
+    };
+  });
+
+  // Below-the-fold sections get randomized agent owners, origins, and curve paths
+  const shuffledScroll = seededShuffle(SCROLL_ELEMENT_IDS, rng);
+  shuffledScroll.forEach((id, i) => {
+    const slot = ((i + Math.floor(rng() * 4)) % 4) as 0 | 1 | 2 | 3;
+    plans[id] = {
+      agentSlot: slot,
+      heroDelay: 0,
+      scrollStagger: rng() * 0.09,
+      spreadFrom: SPREAD_ORIGINS[Math.floor(rng() * SPREAD_ORIGINS.length)],
+      bendX: (rng() - 0.5) * 34,
+      bendY: (rng() - 0.5) * 28,
+      sweepEndX: 15 + rng() * 72,
+      sweepEndY: 18 + rng() * 64,
+    };
+  });
+
+  return { agents, plans };
 }
 
 function clamp01(value: number): number {
@@ -198,21 +371,37 @@ function getReducedMotionServerSnapshot(): boolean {
 }
 
 interface BuildController {
-  heroProgress: number;
   reducedMotion: boolean;
   allBuilt: boolean;
-  subscribe: (id: string, getEl: () => HTMLElement | null, isHero?: boolean, heroDelay?: number) => () => void;
+  agents: readonly AgentIdentity[];
+  activeIdsByAgent: Record<number, string | null>;
+  getPlan: (id: string) => ElementBuildPlan;
+  subscribe: (
+    id: string,
+    getEl: () => HTMLElement | null,
+    isHero?: boolean,
+  ) => () => void;
   getProgress: (id: string) => number;
 }
 
+const FALLBACK_PLAN: ElementBuildPlan = {
+  agentSlot: 0,
+  heroDelay: 0.1,
+  scrollStagger: 0.04,
+  spreadFrom: "tl",
+  bendX: 12,
+  bendY: -10,
+  sweepEndX: 74,
+  sweepEndY: 32,
+};
+
 /**
- * Central high-water scroll/build registry:
- * - Below-the-fold parts start building when their bottom enters the screen
- *   and reach 100% when they cross 60% up from the bottom of the screen.
- * - Initial hero parts animate smoothly on first load (not waiting for bottom scroll).
- * - Last-screen bottom guard completes elements when the document cannot scroll further.
- * - Strictly monotonic latch: once a part reaches 100%, it stays built forever and
- *   its cursor disappears permanently (and all cursors disappear once website = 100%).
+ * Central monotonic scroll & hero build orchestrator:
+ * - Drives ~49 granular UI elements with a compact pool of 4 cursor agents.
+ * - Randomized schedule (agent ownership, spread corner, cursor arcs) per load.
+ * - Scroll elements begin building as they enter bottom of viewport and complete
+ *   at or before crossing 60% up from bottom; bottom guard finishes final section.
+ * - Permanently latches 100% completion and hides each cursor forever once done.
  */
 function useAgentBuildController(reducedMotion: boolean): BuildController {
   const partsRef = React.useRef<
@@ -221,11 +410,16 @@ function useAgentBuildController(reducedMotion: boolean): BuildController {
       {
         getEl: () => HTMLElement | null;
         isHero: boolean;
-        heroDelay: number;
         maxP: number;
       }
     >
   >(new Map());
+
+  const [buildSeed, setBuildSeed] = React.useState<number>(0);
+  const { agents, plans } = React.useMemo(
+    () => createRandomizedBuildMap(buildSeed),
+    [buildSeed],
+  );
 
   const [progressSnapshot, setProgressSnapshot] = React.useState<
     Record<string, number>
@@ -234,15 +428,30 @@ function useAgentBuildController(reducedMotion: boolean): BuildController {
   const completedWebsiteRef = React.useRef(reducedMotion);
   const [allCompletedState, setAllCompletedState] =
     React.useState(reducedMotion);
+  const scheduleRecomputeRef = React.useRef<(() => void) | null>(null);
 
-  // Smooth initial Hero assembly on page load (~1.75s)
+  // Client-only non-monotonous seed initialization inside RAF (no hydration mismatch)
+  React.useEffect(() => {
+    if (reducedMotion || typeof window === "undefined") return;
+    const raf = window.requestAnimationFrame(() => {
+      const randVal =
+        typeof window.crypto?.getRandomValues === "function"
+          ? window.crypto.getRandomValues(new Uint32Array(1))[0]
+          : Math.floor(Math.random() * 0xffffffff);
+      setBuildSeed((randVal % 999983) + 1);
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [reducedMotion]);
+
+  // Smooth initial Hero choreography (~2.15s)
   React.useEffect(() => {
     if (reducedMotion || typeof window === "undefined") return;
     let raf = 0;
-    const start = performance.now();
-    const duration = 1750;
+    let start: number | null = null;
+    const duration = 2150;
 
     const tick = (now: number) => {
+      if (start === null) start = now;
       const t = clamp01((now - start) / duration);
       setHeroClock(t);
       if (t < 1) {
@@ -272,18 +481,24 @@ function useAgentBuildController(reducedMotion: boolean): BuildController {
         return;
       }
 
+      const plan = plans[id] ?? FALLBACK_PLAN;
       let raw = 0;
+
       if (entry.isHero) {
-        raw = clamp01((heroClock - entry.heroDelay) / 0.55);
+        raw = clamp01((heroClock - plan.heroDelay) / 0.27);
       } else {
         const el = entry.getEl();
         if (el) {
           const rect = el.getBoundingClientRect();
-          // Trigger as bottom enters screen (y = vh) -> complete at 60% from bottom (y = 0.40 * vh)
-          const triggerY = rect.top + Math.min(rect.height * 0.25, 44);
-          const scrollP = clamp01((vh - triggerY) / (vh * 0.6));
+          const triggerY = rect.top + Math.min(rect.height * 0.25, 42);
+          // Enter near bottom (with randomized stagger), ALWAYS finish by 60% from bottom (0.40 * vh)
+          const enterY = vh * (0.98 - plan.scrollStagger);
+          const finishY = vh * (0.40 + plan.scrollStagger * 0.4);
+          const scrollP = clamp01(
+            (enterY - triggerY) / Math.max(120, enterY - finishY),
+          );
 
-          // Last slide / bottom of page exception when website can't scroll any more
+          // Last slide exception when page cannot scroll further
           const bottomBoost =
             remainingScroll <= 120 && rect.top < vh * 0.98
               ? clamp01(1 - remainingScroll / 120)
@@ -306,10 +521,9 @@ function useAgentBuildController(reducedMotion: boolean): BuildController {
 
     if (changed) {
       setProgressSnapshot(nextSnapshot);
-      const vals = Object.values(nextSnapshot);
+      const vals = Array.from(partsRef.current.values()).map((v) => v.maxP);
       if (
         !completedWebsiteRef.current &&
-        vals.length >= partsRef.current.size &&
         partsRef.current.size > 0 &&
         vals.every((v) => v >= 1)
       ) {
@@ -317,7 +531,13 @@ function useAgentBuildController(reducedMotion: boolean): BuildController {
         setAllCompletedState(true);
       }
     }
-  }, [heroClock, reducedMotion]);
+  }, [heroClock, plans, reducedMotion]);
+
+  const recomputeRef = React.useRef(recomputeAll);
+  React.useEffect(() => {
+    recomputeRef.current = recomputeAll;
+    scheduleRecomputeRef.current?.();
+  }, [recomputeAll]);
 
   React.useEffect(() => {
     if (reducedMotion || typeof window === "undefined") return;
@@ -327,37 +547,36 @@ function useAgentBuildController(reducedMotion: boolean): BuildController {
       if (rafId !== 0) return;
       rafId = window.requestAnimationFrame(() => {
         rafId = 0;
-        recomputeAll();
+        recomputeRef.current();
       });
     };
 
+    scheduleRecomputeRef.current = schedule;
     schedule();
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule, { passive: true });
 
     return () => {
+      if (scheduleRecomputeRef.current === schedule) {
+        scheduleRecomputeRef.current = null;
+      }
       if (rafId !== 0) window.cancelAnimationFrame(rafId);
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
     };
-  }, [recomputeAll, reducedMotion]);
+  }, [reducedMotion]);
 
   const subscribe = React.useCallback(
-    (
-      id: string,
-      getEl: () => HTMLElement | null,
-      isHero = false,
-      heroDelay = 0,
-    ) => {
+    (id: string, getEl: () => HTMLElement | null, isHero = false) => {
       const existing = partsRef.current.get(id);
       const initialMax =
         reducedMotion || completedWebsiteRef.current ? 1 : (existing?.maxP ?? 0);
       partsRef.current.set(id, {
         getEl,
         isHero,
-        heroDelay,
         maxP: initialMax,
       });
+      scheduleRecomputeRef.current?.();
       return () => {
         partsRef.current.delete(id);
       };
@@ -373,101 +592,283 @@ function useAgentBuildController(reducedMotion: boolean): BuildController {
     [allCompletedState, progressSnapshot, reducedMotion],
   );
 
+  const getPlan = React.useCallback(
+    (id: string) => plans[id] ?? FALLBACK_PLAN,
+    [plans],
+  );
+
   const allBuilt = reducedMotion || allCompletedState;
+
+  // Assign at most ONE active element cursor per agent slot so cursors never overwhelm the screen
+  const activeIdsByAgent = React.useMemo(() => {
+    const chosen: Record<number, { id: string; p: number } | null> = {
+      0: null,
+      1: null,
+      2: null,
+      3: null,
+    };
+
+    if (!allBuilt) {
+      for (const [id, p] of Object.entries(progressSnapshot)) {
+        if (p <= 0.01 || p >= 1) continue;
+        const plan = plans[id] ?? FALLBACK_PLAN;
+        const slot = plan.agentSlot;
+        const cur = chosen[slot];
+        if (!cur || p > cur.p) {
+          chosen[slot] = { id, p };
+        }
+      }
+    }
+
+    return {
+      0: chosen[0]?.id ?? null,
+      1: chosen[1]?.id ?? null,
+      2: chosen[2]?.id ?? null,
+      3: chosen[3]?.id ?? null,
+    };
+  }, [allBuilt, plans, progressSnapshot]);
 
   return React.useMemo(
     () => ({
-      heroProgress: heroClock,
       reducedMotion,
       allBuilt,
+      agents,
+      activeIdsByAgent,
+      getPlan,
       subscribe,
       getProgress,
     }),
-    [heroClock, reducedMotion, allBuilt, subscribe, getProgress],
+    [
+      reducedMotion,
+      allBuilt,
+      agents,
+      activeIdsByAgent,
+      getPlan,
+      subscribe,
+      getProgress,
+    ],
   );
+}
+
+/**
+ * Progressively writes characters into a block while maintaining exact SSR/accessibility parity.
+ */
+function TypedBuildText({
+  text,
+  progress,
+  start = 0.22,
+  end = 0.9,
+  showCaret = true,
+  className,
+}: {
+  text: string;
+  progress: number;
+  start?: number;
+  end?: number;
+  showCaret?: boolean;
+  className?: string;
+}) {
+  if (progress >= 1) {
+    return className ? <span className={className}>{text}</span> : <>{text}</>;
+  }
+
+  const localP = easeOutCubic(
+    clamp01((progress - start) / Math.max(0.05, end - start)),
+  );
+  const count = Math.floor(localP * text.length);
+
+  if (count >= text.length) {
+    return className ? <span className={className}>{text}</span> : <>{text}</>;
+  }
+
+  const visibleSlice = text.slice(0, count);
+  const typingActive = showCaret && progress > start && count > 0;
+
+  return (
+    <span className={className}>
+      <span className="sr-only">{text}</span>
+      <span aria-hidden="true">
+        {visibleSlice}
+        {typingActive ? (
+          <span className="ml-0.5 inline-block h-[0.88em] w-[2px] animate-pulse bg-[#2563EB] align-middle" />
+        ) : null}
+      </span>
+    </span>
+  );
+}
+
+function getSpreadGeometry(origin: SpreadOrigin, spreadT: number) {
+  const shrink = 76 * (1 - spreadT);
+
+  if (origin === "tl") {
+    return {
+      top: 0,
+      left: 0,
+      right: shrink,
+      bottom: shrink,
+      transformOrigin: "top left",
+      dragX: 100 - shrink,
+      dragY: 100 - shrink,
+    };
+  }
+  if (origin === "tr") {
+    return {
+      top: 0,
+      right: 0,
+      left: shrink,
+      bottom: shrink,
+      transformOrigin: "top right",
+      dragX: shrink,
+      dragY: 100 - shrink,
+    };
+  }
+  if (origin === "bl") {
+    return {
+      bottom: 0,
+      left: 0,
+      top: shrink,
+      right: shrink,
+      transformOrigin: "bottom left",
+      dragX: 100 - shrink,
+      dragY: shrink,
+    };
+  }
+  return {
+    bottom: 0,
+    right: 0,
+    top: shrink,
+    left: shrink,
+    transformOrigin: "bottom right",
+    dragX: shrink,
+    dragY: shrink,
+  };
 }
 
 function AgentBuildable({
   id,
   controller,
-  sizeLabel,
-  cursor,
+  dimW,
+  dimH,
   isHero = false,
-  heroDelay = 0,
   className,
   style,
   children,
 }: {
   id: string;
   controller: BuildController;
-  sizeLabel: string;
-  cursor: BuildCursorSpec;
+  dimW: number;
+  dimH: number;
   isHero?: boolean;
-  heroDelay?: number;
   className?: string;
   style?: React.CSSProperties;
-  children: React.ReactNode;
+  children:
+    | React.ReactNode
+    | ((ctx: { p: number; isComplete: boolean }) => React.ReactNode);
 }) {
   const ref = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
-    return controller.subscribe(id, () => ref.current, isHero, heroDelay);
-  }, [controller, heroDelay, id, isHero]);
+    return controller.subscribe(id, () => ref.current, isHero);
+  }, [controller, id, isHero]);
 
   const p = controller.getProgress(id);
   const isComplete = controller.allBuilt || p >= 1;
-  const frameOpacity = isComplete ? 0 : clamp01(1 - (p - 0.65) / 0.3);
-  const moveP = easeOutCubic(p);
+  const plan = controller.getPlan(id);
+  const agent = controller.agents[plan.agentSlot] ?? controller.agents[0];
+  const isAgentCursorOwner =
+    !isComplete && controller.activeIdsByAgent[plan.agentSlot] === id;
 
-  const curX = lerp(cursor.startX ?? 88, cursor.endX ?? 12, moveP);
-  const curY =
-    lerp(cursor.startY ?? 90, cursor.endY ?? 14, moveP) +
-    Math.sin(moveP * Math.PI) * -6;
+  const spreadT = easeOutCubic(clamp01(p / 0.56));
+  const geom = getSpreadGeometry(plan.spreadFrom, spreadT);
+  const frameOpacity = isComplete ? 0 : clamp01(1 - (p - 0.72) / 0.25);
+
+  const liveW = Math.max(24, Math.round(lerp(dimW * 0.24, dimW, spreadT)));
+  const liveH = Math.max(16, Math.round(lerp(dimH * 0.24, dimH, spreadT)));
+
+  // Cursor drags spread handle first (0 -> 0.56), then sweeps along randomized authoring curve (0.56 -> 1)
+  let curX = geom.dragX;
+  let curY = geom.dragY;
+
+  if (p > 0.56) {
+    const glideT = easeOutCubic(clamp01((p - 0.56) / 0.44));
+    const endDrag = getSpreadGeometry(plan.spreadFrom, 1);
+    const arc = Math.sin(glideT * Math.PI);
+    curX =
+      lerp(endDrag.dragX, plan.sweepEndX, glideT) + plan.bendX * arc * 0.45;
+    curY =
+      lerp(endDrag.dragY, plan.sweepEndY, glideT) + plan.bendY * arc * 0.45;
+  } else {
+    const arc = Math.sin(spreadT * Math.PI);
+    curX = clamp01((geom.dragX + plan.bendX * arc * 0.2) / 100) * 100;
+    curY = clamp01((geom.dragY + plan.bendY * arc * 0.2) / 100) * 100;
+  }
+
+  const content =
+    typeof children === "function" ? children({ p, isComplete }) : children;
 
   return (
     <div
       ref={ref}
-      style={{
-        opacity: isComplete ? 1 : lerp(0.2, 1, moveP),
-        transform: isComplete
-          ? undefined
-          : `translate3d(0, ${lerp(14, 0, moveP).toFixed(1)}px, 0) scale(${lerp(0.975, 1, moveP).toFixed(3)})`,
-        ...style,
-      }}
-      className={cn("relative will-change-transform", className)}
+      data-agent-buildable={id}
+      style={style}
+      className={cn("relative", className)}
     >
-      {children}
+      {/* Spreading container masks & grows block cleanly from randomized origin corner */}
+      <div
+        className="h-full w-full"
+        style={
+          isComplete
+            ? undefined
+            : {
+                opacity: p <= 0.005 ? 0 : clamp01(0.2 + p * 0.9),
+                clipPath: `inset(${geom.top.toFixed(1)}% ${geom.right.toFixed(1)}% ${geom.bottom.toFixed(1)}% ${geom.left.toFixed(1)}% round 6px)`,
+                transform: `scale(${lerp(0.95, 1, spreadT).toFixed(3)})`,
+                transformOrigin: geom.transformOrigin,
+                willChange: "clip-path, transform, opacity",
+              }
+        }
+      >
+        {content}
+      </div>
 
-      {/* Figma Selection Wireframe Outline */}
-      {!isComplete && frameOpacity > 0.02 ? (
+      {/* Expanding Figma Wireframe + Corner Handles + Dynamic Dimensions */}
+      {!isComplete && p > 0.01 && frameOpacity > 0.02 ? (
         <div
           aria-hidden="true"
-          style={{ opacity: frameOpacity }}
-          className="pointer-events-none absolute -inset-1 z-10 border border-[#2563EB]"
+          data-agent-wireframe={id}
+          style={{
+            top: `calc(${geom.top.toFixed(1)}% - 2px)`,
+            right: `calc(${geom.right.toFixed(1)}% - 2px)`,
+            bottom: `calc(${geom.bottom.toFixed(1)}% - 2px)`,
+            left: `calc(${geom.left.toFixed(1)}% - 2px)`,
+            opacity: frameOpacity,
+          }}
+          className="pointer-events-none absolute z-10 border border-[#2563EB]"
         >
           <span className="absolute -left-1 -top-1 h-2 w-2 border border-[#2563EB] bg-white" />
           <span className="absolute -right-1 -top-1 h-2 w-2 border border-[#2563EB] bg-white" />
           <span className="absolute -bottom-1 -left-1 h-2 w-2 border border-[#2563EB] bg-white" />
           <span className="absolute -bottom-1 -right-1 h-2 w-2 border border-[#2563EB] bg-white" />
           <span className="absolute -bottom-4 left-1/2 -translate-x-1/2 rounded bg-[#2563EB] px-1.5 py-0.5 font-mono text-[9px] font-semibold leading-none text-white whitespace-nowrap">
-            {sizeLabel}
+            {liveW} × {liveH}
           </span>
         </div>
       ) : null}
 
-      {/* Individual Part Cursor: active ONLY while this specific part is building */}
-      {!isComplete && p > 0.01 ? (
+      {/* Shared Pool Cursor: rendered ONLY while building its current element, disappears permanently on complete */}
+      {isAgentCursorOwner && p > 0.01 ? (
         <div
           aria-hidden="true"
+          data-agent-cursor={agent.name}
           style={{
-            left: `${curX}%`,
-            top: `${curY}%`,
-            opacity: p > 0.86 ? clamp01((1 - p) / 0.14) : 1,
+            left: `${curX.toFixed(1)}%`,
+            top: `${curY.toFixed(1)}%`,
+            opacity: p > 0.88 ? clamp01((1 - p) / 0.12) : 1,
             transform: "translate(-3px, -3px)",
           }}
           className={cn(
             "pointer-events-none absolute z-20 will-change-transform",
-            cursor.desktopOnly ? "hidden md:block" : "block",
+            agent.desktopOnly ? "hidden md:block" : "block",
           )}
         >
           <div className="flex items-start gap-1">
@@ -480,17 +881,17 @@ function AgentBuildable({
             >
               <path
                 d="M2.5 2L14.5 7.4L9.2 9.5L7.1 14.8L2.5 2Z"
-                fill={cursor.color}
+                fill={agent.color}
                 stroke="#08090B"
                 strokeWidth="1.25"
                 strokeLinejoin="round"
               />
             </svg>
             <span
-              style={{ backgroundColor: cursor.color }}
+              style={{ backgroundColor: agent.color }}
               className="mt-2 rounded-full px-2 py-0.5 font-mono text-[9px] font-bold leading-none text-[#08090B] shadow-sm whitespace-nowrap"
             >
-              {cursor.label}
+              {agent.name}
             </span>
           </div>
         </div>
@@ -575,12 +976,12 @@ export function NoirAgenticLanding({
     if (Math.abs(distance) < 4) return;
 
     const duration = 680;
-    const startTime = performance.now();
+    let startTime: number | null = null;
 
     const step = (now: number) => {
+      if (startTime === null) startTime = now;
       const elapsed = now - startTime;
       const t = clamp01(elapsed / duration);
-      // Cubic slow-in, slow-out easing for silky navbar travel
       const eased =
         t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
       window.scrollTo(0, startY + distance * eased);
@@ -612,12 +1013,8 @@ export function NoirAgenticLanding({
       ? MATRIX_MODULES
       : MATRIX_MODULES.filter((item) => item.category === matrixFilter);
 
-  const fullPitch =
+  const heroPitchText =
     "Tracking 24/7 verified electricity bills, deterministic anomaly baselines, and tariff cost simulations from first principles — zero guesswork, total clarity.";
-  const pitchP = controller.getProgress("hero-pitch");
-  const typedPitchChars = Math.floor(
-    lerp(42, fullPitch.length, easeOutCubic(pitchP)),
-  );
 
   return (
     <div className="relative min-h-screen overflow-x-clip bg-[var(--background)] text-[var(--foreground)] selection:bg-[#CDF22B] selection:text-[#08090B]">
@@ -637,349 +1034,569 @@ export function NoirAgenticLanding({
         </span>
       </div>
 
-      {/* Floating Capsule Top Navigation */}
+      {/* Floating Capsule Top Navigation (sub-elements built individually) */}
       <header className="sticky top-4 z-40 mx-auto max-w-4xl px-4">
-        <AgentBuildable
-          id="nav-capsule"
-          controller={controller}
-          isHero
-          heroDelay={0}
-          sizeLabel="547 × 61"
-          cursor={{
-            label: "Nav Agent",
-            color: "#CDF22B",
-            startX: 12,
-            startY: 85,
-            endX: 88,
-            endY: 20,
-          }}
+        <nav
+          aria-label="Primary landing navigation"
+          className="flex items-center justify-between gap-3 rounded-full border border-[var(--border)] bg-[var(--ww-surface)]/92 px-3 py-1.5 shadow-lg backdrop-blur-md"
         >
-          <nav
-            aria-label="Primary landing navigation"
-            className="flex items-center justify-between gap-3 rounded-full border border-[var(--border)] bg-[var(--ww-surface)]/92 px-3 py-1.5 shadow-lg backdrop-blur-md"
+          <AgentBuildable
+            id="nav-brand"
+            controller={controller}
+            isHero
+            dimW={142}
+            dimH={32}
           >
-            <Link
-              href={isAuthenticated ? "/dashboard" : "/"}
-              className="flex items-center gap-2.5 rounded-full pl-0.5 pr-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-            >
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#08090B] text-xs font-black text-[#CDF22B] shadow-sm">
-                WW
-              </span>
-              <span className="font-mono text-xs font-bold tracking-wider text-[var(--ww-text)]">
-                WATTWISE.
-              </span>
-            </Link>
-
-            <div className="hidden items-center gap-5 text-xs font-medium text-[var(--ww-text-muted)] md:flex">
-              <button
-                type="button"
-                onClick={() => handleSmoothNav("about")}
-                className="transition-colors hover:text-[var(--ww-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-              >
-                About
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSmoothNav("engine")}
-                className="transition-colors hover:text-[var(--ww-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-              >
-                Engine
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSmoothNav("matrix")}
-                className="transition-colors hover:text-[var(--ww-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-              >
-                Matrix
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSmoothNav("access")}
-                className="transition-colors hover:text-[var(--ww-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-              >
-                Access
-              </button>
-            </div>
-
-            <div className="flex items-center gap-2">
+            {({ p }) => (
               <Link
-                href={isAuthenticated ? "/dashboard" : "/login"}
-                className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-3 font-mono text-[11px] font-semibold tracking-wide text-[var(--ww-text)] underline decoration-[#CDF22B] decoration-2 underline-offset-4 transition-colors hover:bg-[var(--ww-surface-hover)]"
+                href={isAuthenticated ? "/dashboard" : "/"}
+                className="flex items-center gap-2.5 rounded-full pl-0.5 pr-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
               >
-                <span>{isAuthenticated ? "DASHBOARD" : "DISPATCH"}</span>
-                <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#08090B] text-xs font-black text-[#CDF22B] shadow-sm">
+                  <TypedBuildText
+                    text="WW"
+                    progress={p}
+                    start={0.18}
+                    end={0.55}
+                    showCaret={false}
+                  />
+                </span>
+                <span className="font-mono text-xs font-bold tracking-wider text-[var(--ww-text)]">
+                  <TypedBuildText
+                    text="WATTWISE."
+                    progress={p}
+                    start={0.3}
+                    end={0.9}
+                  />
+                </span>
               </Link>
-              <ThemeToggle />
-            </div>
-          </nav>
-        </AgentBuildable>
+            )}
+          </AgentBuildable>
+
+          <AgentBuildable
+            id="nav-links"
+            controller={controller}
+            isHero
+            dimW={236}
+            dimH={28}
+            className="hidden md:block"
+          >
+            {({ p }) => (
+              <div className="flex items-center gap-5 text-xs font-medium text-[var(--ww-text-muted)]">
+                {[
+                  { id: "about", label: "About", start: 0.2 },
+                  { id: "engine", label: "Engine", start: 0.36 },
+                  { id: "matrix", label: "Matrix", start: 0.52 },
+                  { id: "access", label: "Access", start: 0.68 },
+                ].map((navItem) => (
+                  <button
+                    key={navItem.id}
+                    type="button"
+                    onClick={() => handleSmoothNav(navItem.id)}
+                    className="transition-colors hover:text-[var(--ww-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                  >
+                    <TypedBuildText
+                      text={navItem.label}
+                      progress={p}
+                      start={navItem.start}
+                      end={navItem.start + 0.24}
+                      showCaret={false}
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
+          </AgentBuildable>
+
+          <AgentBuildable
+            id="nav-actions"
+            controller={controller}
+            isHero
+            dimW={168}
+            dimH={32}
+          >
+            {({ p }) => (
+              <div className="flex items-center gap-2">
+                <Link
+                  href={isAuthenticated ? "/dashboard" : "/login"}
+                  className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-3 font-mono text-[11px] font-semibold tracking-wide text-[var(--ww-text)] underline decoration-[#CDF22B] decoration-2 underline-offset-4 transition-colors hover:bg-[var(--ww-surface-hover)]"
+                >
+                  <span>
+                    <TypedBuildText
+                      text={isAuthenticated ? "DASHBOARD" : "DISPATCH"}
+                      progress={p}
+                      start={0.28}
+                      end={0.85}
+                      showCaret={false}
+                    />
+                  </span>
+                  <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                </Link>
+                <ThemeToggle />
+              </div>
+            )}
+          </AgentBuildable>
+        </nav>
       </header>
 
       <main className="mx-auto max-w-6xl space-y-24 px-4 pb-20 pt-10 sm:px-6 lg:px-8">
-        {/* SECTION 1: HERO 3-COLUMN GRID (Initial auto-build on load, never stuck waiting for bottom scroll) */}
+        {/* SECTION 1: HERO 3-COLUMN GRID (Shuffled initial choreography across 4 agents) */}
         <section id="about" className="scroll-mt-24 space-y-8">
           <div className="grid items-start gap-8 lg:grid-cols-12">
-            {/* Left Column: Script + Display Logo + Pill + Pitch + CTAs */}
+            {/* Left Column: Fine-grained script, wordmark, badge, pitch, individual CTAs, individual KPIs */}
             <div className="space-y-5 lg:col-span-5">
-              <AgentBuildable
-                id="hero-title"
-                controller={controller}
-                isHero
-                heroDelay={0.05}
-                sizeLabel="216 × 103"
-                cursor={{
-                  label: "Logo Agent",
-                  color: "#EF4444",
-                  startX: 85,
-                  startY: 85,
-                  endX: 16,
-                  endY: 16,
-                }}
-              >
-                <div className="space-y-1.5">
-                  <p className="font-script text-3xl text-[var(--ww-text)] sm:text-4xl">
-                    Power, decoded.
-                  </p>
-                  <div className="inline-block rounded-sm bg-[#08090B] px-4 py-1.5 shadow-md">
-                    <h1 className="text-4xl font-black uppercase tracking-tight text-[#CDF22B] sm:text-5xl">
-                      WATTWISE.
-                    </h1>
-                  </div>
-                </div>
-              </AgentBuildable>
+              <div className="space-y-1.5">
+                <AgentBuildable
+                  id="hero-script"
+                  controller={controller}
+                  isHero
+                  dimW={214}
+                  dimH={42}
+                  className="inline-block"
+                >
+                  {({ p }) => (
+                    <p className="font-script text-3xl text-[var(--ww-text)] sm:text-4xl">
+                      <TypedBuildText
+                        text="Power, decoded."
+                        progress={p}
+                        start={0.2}
+                        end={0.92}
+                      />
+                    </p>
+                  )}
+                </AgentBuildable>
+
+                <AgentBuildable
+                  id="hero-wordmark"
+                  controller={controller}
+                  isHero
+                  dimW={274}
+                  dimH={64}
+                  className="block w-fit"
+                >
+                  {({ p }) => (
+                    <div className="inline-block rounded-sm bg-[#08090B] px-4 py-1.5 shadow-md">
+                      <h1 className="text-4xl font-black uppercase tracking-tight text-[#CDF22B] sm:text-5xl">
+                        <TypedBuildText
+                          text="WATTWISE."
+                          progress={p}
+                          start={0.25}
+                          end={0.9}
+                        />
+                      </h1>
+                    </div>
+                  )}
+                </AgentBuildable>
+              </div>
 
               <AgentBuildable
                 id="hero-pill"
                 controller={controller}
                 isHero
-                heroDelay={0.14}
-                sizeLabel="364 × 35"
-                cursor={{
-                  label: "Badge Agent",
-                  color: "#38BDF8",
-                  startX: 90,
-                  startY: 70,
-                  endX: 18,
-                  endY: 18,
-                  desktopOnly: true,
-                }}
+                dimW={364}
+                dimH={35}
+                className="inline-block"
               >
-                <div className="inline-flex items-center gap-2 rounded border border-[var(--border)] bg-[var(--ww-surface)] px-3 py-1.5 font-mono text-[11px] uppercase tracking-widest text-[var(--ww-text-muted)]">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#CDF22B] ring-1 ring-[#08090B]/30" />
-                  <span>ENERGY ARCHITECT &amp; ANOMALY ENGINE</span>
-                </div>
+                {({ p }) => (
+                  <div className="inline-flex items-center gap-2 rounded border border-[var(--border)] bg-[var(--ww-surface)] px-3 py-1.5 font-mono text-[11px] uppercase tracking-widest text-[var(--ww-text-muted)]">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#CDF22B] ring-1 ring-[#08090B]/30" />
+                    <span>
+                      <TypedBuildText
+                        text="ENERGY ARCHITECT & ANOMALY ENGINE"
+                        progress={p}
+                        start={0.25}
+                        end={0.92}
+                      />
+                    </span>
+                  </div>
+                )}
               </AgentBuildable>
 
               <AgentBuildable
                 id="hero-pitch"
                 controller={controller}
                 isHero
-                heroDelay={0.22}
-                sizeLabel="410 × 68"
-                cursor={{
-                  label: "Type Agent",
-                  color: "#A855F7",
-                  startX: 8,
-                  startY: 20,
-                  endX: 86,
-                  endY: 75,
-                }}
+                dimW={410}
+                dimH={68}
               >
-                <p className="min-h-[4.25rem] max-w-md text-sm leading-relaxed text-[var(--ww-text-muted)]">
-                  {fullPitch.slice(0, typedPitchChars)}
-                  {!controller.allBuilt && typedPitchChars < fullPitch.length ? (
-                    <span
-                      aria-hidden="true"
-                      className="ml-0.5 inline-block h-4 w-0.5 animate-pulse bg-[#2563EB] align-middle"
+                {({ p }) => (
+                  <p className="min-h-[4.25rem] max-w-md text-sm leading-relaxed text-[var(--ww-text-muted)]">
+                    <TypedBuildText
+                      text={heroPitchText}
+                      progress={p}
+                      start={0.18}
+                      end={0.95}
                     />
-                  ) : null}
-                </p>
+                  </p>
+                )}
               </AgentBuildable>
 
-              <AgentBuildable
-                id="hero-ctas"
-                controller={controller}
-                isHero
-                heroDelay={0.30}
-                sizeLabel="340 × 44"
-                cursor={{
-                  label: "CTA Agent",
-                  color: "#22C55E",
-                  startX: 72,
-                  startY: 92,
-                  endX: 28,
-                  endY: 24,
-                  desktopOnly: true,
-                }}
-              >
-                <div className="flex flex-wrap items-center gap-3">
-                  <Link
-                    href={isAuthenticated ? "/dashboard" : "/login"}
-                    className="inline-flex h-10 items-center gap-2 rounded border border-[#08090B]/15 bg-[var(--primary)] px-5 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--primary-foreground)] shadow-sm transition-colors hover:bg-[var(--ww-lime-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-                  >
-                    <span>
-                      {isAuthenticated ? "OPEN WORKSPACE" : "INITIATE ACCESS"}
-                    </span>
-                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => handleSmoothNav("engine")}
-                    className="inline-flex h-10 items-center rounded border border-[var(--border)] bg-[var(--ww-surface)] px-5 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--ww-text)] transition-colors hover:bg-[var(--ww-surface-hover)]"
-                  >
-                    EXPLORE ARCHITECTURE
-                  </button>
-                </div>
-              </AgentBuildable>
+              <div className="flex flex-wrap items-center gap-3">
+                <AgentBuildable
+                  id="hero-cta-primary"
+                  controller={controller}
+                  isHero
+                  dimW={184}
+                  dimH={42}
+                >
+                  {({ p }) => (
+                    <Link
+                      href={isAuthenticated ? "/dashboard" : "/login"}
+                      className="inline-flex h-10 items-center gap-2 rounded border border-[#08090B]/15 bg-[var(--primary)] px-5 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--primary-foreground)] shadow-sm transition-colors hover:bg-[var(--ww-lime-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                    >
+                      <span>
+                        <TypedBuildText
+                          text={
+                            isAuthenticated ? "OPEN WORKSPACE" : "INITIATE ACCESS"
+                          }
+                          progress={p}
+                          start={0.25}
+                          end={0.9}
+                          showCaret={false}
+                        />
+                      </span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  )}
+                </AgentBuildable>
 
-              <AgentBuildable
-                id="hero-stats"
-                controller={controller}
-                isHero
-                heroDelay={0.38}
-                sizeLabel="380 × 58"
-                cursor={{
-                  label: "KPI Agent",
-                  color: "#F59E0B",
-                  startX: 10,
-                  startY: 90,
-                  endX: 84,
-                  endY: 20,
-                  desktopOnly: true,
-                }}
-              >
-                <div className="grid grid-cols-3 gap-4 border-t border-[var(--border)] pt-5">
-                  <div>
-                    <p className="text-xl font-bold tabular-nums text-[var(--ww-accent)]">
-                      133+
-                    </p>
-                    <p className="mt-0.5 font-mono text-[11px] text-[var(--ww-text-muted)]">
-                      Verified Checks
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-xl font-bold tabular-nums text-[var(--ww-text)]">
-                      6-Layer
-                    </p>
-                    <p className="mt-0.5 font-mono text-[11px] text-[var(--ww-text-muted)]">
-                      Energy Stack
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-xl font-bold tabular-nums text-[var(--ww-text)]">
-                      100%
-                    </p>
-                    <p className="mt-0.5 font-mono text-[11px] text-[var(--ww-text-muted)]">
-                      RLS Isolated
-                    </p>
-                  </div>
-                </div>
-              </AgentBuildable>
+                <AgentBuildable
+                  id="hero-cta-secondary"
+                  controller={controller}
+                  isHero
+                  dimW={198}
+                  dimH={42}
+                >
+                  {({ p }) => (
+                    <button
+                      type="button"
+                      onClick={() => handleSmoothNav("engine")}
+                      className="inline-flex h-10 items-center rounded border border-[var(--border)] bg-[var(--ww-surface)] px-5 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--ww-text)] transition-colors hover:bg-[var(--ww-surface-hover)]"
+                    >
+                      <TypedBuildText
+                        text="EXPLORE ARCHITECTURE"
+                        progress={p}
+                        start={0.25}
+                        end={0.9}
+                        showCaret={false}
+                      />
+                    </button>
+                  )}
+                </AgentBuildable>
+              </div>
+
+              <div className="grid grid-cols-3 gap-4 border-t border-[var(--border)] pt-5">
+                {[
+                  {
+                    id: "hero-kpi-1",
+                    val: "133+",
+                    label: "Verified Checks",
+                    accent: true,
+                  },
+                  {
+                    id: "hero-kpi-2",
+                    val: "6-Layer",
+                    label: "Energy Stack",
+                    accent: false,
+                  },
+                  {
+                    id: "hero-kpi-3",
+                    val: "100%",
+                    label: "RLS Isolated",
+                    accent: false,
+                  },
+                ].map((kpi) => (
+                  <AgentBuildable
+                    key={kpi.id}
+                    id={kpi.id}
+                    controller={controller}
+                    isHero
+                    dimW={118}
+                    dimH={54}
+                  >
+                    {({ p }) => (
+                      <div>
+                        <p
+                          className={cn(
+                            "text-xl font-bold tabular-nums",
+                            kpi.accent
+                              ? "text-[var(--ww-accent)]"
+                              : "text-[var(--ww-text)]",
+                          )}
+                        >
+                          <TypedBuildText
+                            text={kpi.val}
+                            progress={p}
+                            start={0.25}
+                            end={0.72}
+                            showCaret={false}
+                          />
+                        </p>
+                        <p className="mt-0.5 font-mono text-[11px] text-[var(--ww-text-muted)]">
+                          <TypedBuildText
+                            text={kpi.label}
+                            progress={p}
+                            start={0.4}
+                            end={0.92}
+                            showCaret={false}
+                          />
+                        </p>
+                      </div>
+                    )}
+                  </AgentBuildable>
+                ))}
+              </div>
             </div>
 
-            {/* Center Column: Offset Neon-Lime & Midnight Op-Art Telemetry Card */}
+            {/* Center Column: Offset Neon-Lime & Midnight Op-Art Telemetry Card with Live SVG Line Drawing */}
             <div className="lg:col-span-3">
-              <AgentBuildable
-                id="hero-artwork"
-                controller={controller}
-                isHero
-                heroDelay={0.18}
-                sizeLabel="280 × 360"
-                className="mx-auto max-w-[300px]"
-                cursor={{
-                  label: "Artwork Agent",
-                  color: "#EC4899",
-                  startX: 85,
-                  startY: 12,
-                  endX: 25,
-                  endY: 64,
-                }}
-              >
-                <div className="relative pb-4 pr-3">
-                  <div
-                    aria-hidden="true"
-                    className="absolute bottom-4 right-0 left-3 top-3 rounded-sm bg-[#CDF22B]"
-                  />
-                  <div className="relative overflow-hidden rounded-sm border border-[#08090B]/25 bg-[#08090B] p-5 text-[#FAF8F3] shadow-xl">
-                    <div className="flex items-center justify-between font-mono text-[10px] text-[#A8A59E]">
-                      <span>GRID TELEMETRY</span>
-                      <span className="text-[#CDF22B]">24/7</span>
-                    </div>
+              <div className="mx-auto max-w-[300px] pb-4 pr-3">
+                <AgentBuildable
+                  id="hero-artwork-frame"
+                  controller={controller}
+                  isHero
+                  dimW={280}
+                  dimH={328}
+                >
+                  {({ p, isComplete }) => {
+                    const ringOuter = easeOutCubic(
+                      clamp01((p - 0.18) / 0.42),
+                    );
+                    const ringMid = easeOutCubic(clamp01((p - 0.3) / 0.42));
+                    const ringInner = easeOutCubic(
+                      clamp01((p - 0.42) / 0.38),
+                    );
+                    const boltStroke = easeOutCubic(
+                      clamp01((p - 0.5) / 0.34),
+                    );
+                    const boltFill = easeOutCubic(clamp01((p - 0.72) / 0.22));
+                    const plateShift = easeOutCubic(clamp01(p / 0.48));
 
-                    <div className="my-5 flex items-center justify-center">
-                      <svg
-                        viewBox="0 0 180 180"
-                        className="h-44 w-44"
-                        role="img"
-                        aria-label="WattWise energy telemetry illustration"
-                      >
-                        <defs>
-                          <radialGradient id="ivoryGridGlow" cx="50%" cy="50%" r="50%">
-                            <stop offset="0%" stopColor="#CDF22B" stopOpacity="0.35" />
-                            <stop offset="70%" stopColor="#CDF22B" stopOpacity="0.08" />
-                            <stop offset="100%" stopColor="#08090B" stopOpacity="0" />
-                          </radialGradient>
-                        </defs>
-                        <circle cx="90" cy="90" r="82" fill="url(#ivoryGridGlow)" />
-                        <circle
-                          cx="90"
-                          cy="90"
-                          r="74"
-                          fill="none"
-                          stroke="#CDF22B"
-                          strokeOpacity="0.65"
-                          strokeWidth="1"
-                          strokeDasharray="4 4"
+                    return (
+                      <div className="relative">
+                        <div
+                          aria-hidden="true"
+                          style={
+                            isComplete
+                              ? undefined
+                              : {
+                                  opacity: plateShift,
+                                  transform: `translate(${lerp(-10, 0, plateShift).toFixed(1)}px, ${lerp(-10, 0, plateShift).toFixed(1)}px)`,
+                                }
+                          }
+                          className="absolute bottom-0 right-[-12px] left-3 top-3 rounded-sm bg-[#CDF22B]"
                         />
-                        <circle
-                          cx="90"
-                          cy="90"
-                          r="54"
-                          fill="none"
-                          stroke="#FAF8F3"
-                          strokeOpacity="0.22"
-                          strokeWidth="1"
-                        />
-                        <circle
-                          cx="90"
-                          cy="90"
-                          r="34"
-                          fill="none"
-                          stroke="#CDF22B"
-                          strokeWidth="1.5"
-                        />
-                        <path
-                          d="M98 44 L66 96 H89 L81 136 L114 84 H91 L98 44 Z"
-                          fill="#CDF22B"
-                          stroke="#FAF8F3"
-                          strokeWidth="1.5"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
-                    </div>
+                        <div className="relative overflow-hidden rounded-sm border border-[#08090B]/25 bg-[#08090B] p-5 text-[#FAF8F3] shadow-xl">
+                          <div className="flex items-center justify-between font-mono text-[10px] text-[#A8A59E]">
+                            <span>
+                              <TypedBuildText
+                                text="GRID TELEMETRY"
+                                progress={p}
+                                start={0.22}
+                                end={0.62}
+                                showCaret={false}
+                              />
+                            </span>
+                            <span className="text-[#CDF22B]">
+                              <TypedBuildText
+                                text="24/7"
+                                progress={p}
+                                start={0.38}
+                                end={0.7}
+                                showCaret={false}
+                              />
+                            </span>
+                          </div>
 
-                    <div className="grid grid-cols-2 gap-2 border-t border-white/10 pt-3 font-mono text-[10px]">
-                      <div>
-                        <span className="text-[#A8A59E]">DAILY AVG</span>
-                        <p className="mt-0.5 text-sm font-bold tabular-nums text-[#FAF8F3]">
-                          13.7 kWh
-                        </p>
+                          <div className="my-5 flex items-center justify-center">
+                            <svg
+                              viewBox="0 0 180 180"
+                              className="h-44 w-44"
+                              role="img"
+                              aria-label="WattWise energy telemetry illustration"
+                            >
+                              <defs>
+                                <radialGradient
+                                  id="ivoryGridGlow"
+                                  cx="50%"
+                                  cy="50%"
+                                  r="50%"
+                                >
+                                  <stop
+                                    offset="0%"
+                                    stopColor="#CDF22B"
+                                    stopOpacity="0.35"
+                                  />
+                                  <stop
+                                    offset="70%"
+                                    stopColor="#CDF22B"
+                                    stopOpacity="0.08"
+                                  />
+                                  <stop
+                                    offset="100%"
+                                    stopColor="#08090B"
+                                    stopOpacity="0"
+                                  />
+                                </radialGradient>
+                                <mask id="outerDashRingMask">
+                                  <circle
+                                    cx="90"
+                                    cy="90"
+                                    r="74"
+                                    fill="none"
+                                    stroke="white"
+                                    strokeWidth="5"
+                                    pathLength={100}
+                                    strokeDasharray="100"
+                                    strokeDashoffset={(100 * (1 - ringOuter)).toFixed(1)}
+                                    transform="rotate(-90 90 90)"
+                                  />
+                                </mask>
+                              </defs>
+                              <circle
+                                cx="90"
+                                cy="90"
+                                r="82"
+                                fill="url(#ivoryGridGlow)"
+                                fillOpacity={isComplete ? 1 : boltFill}
+                              />
+                              <circle
+                                cx="90"
+                                cy="90"
+                                r="74"
+                                fill="none"
+                                stroke="#CDF22B"
+                                strokeOpacity="0.65"
+                                strokeWidth="1"
+                                strokeDasharray="4 4"
+                                mask={
+                                  isComplete
+                                    ? undefined
+                                    : "url(#outerDashRingMask)"
+                                }
+                              />
+                              <circle
+                                cx="90"
+                                cy="90"
+                                r="54"
+                                fill="none"
+                                stroke="#FAF8F3"
+                                strokeOpacity="0.22"
+                                strokeWidth="1"
+                                pathLength={100}
+                                strokeDasharray={isComplete ? undefined : "100"}
+                                strokeDashoffset={
+                                  isComplete
+                                    ? undefined
+                                    : (100 * (1 - ringMid)).toFixed(1)
+                                }
+                                transform="rotate(-90 90 90)"
+                              />
+                              <circle
+                                cx="90"
+                                cy="90"
+                                r="34"
+                                fill="none"
+                                stroke="#CDF22B"
+                                strokeWidth="1.5"
+                                pathLength={100}
+                                strokeDasharray={isComplete ? undefined : "100"}
+                                strokeDashoffset={
+                                  isComplete
+                                    ? undefined
+                                    : (100 * (1 - ringInner)).toFixed(1)
+                                }
+                                transform="rotate(90 90 90)"
+                              />
+                              <path
+                                d="M98 44 L66 96 H89 L81 136 L114 84 H91 L98 44 Z"
+                                fill="#CDF22B"
+                                fillOpacity={isComplete ? 1 : boltFill}
+                                stroke="#FAF8F3"
+                                strokeWidth="1.5"
+                                strokeLinejoin="round"
+                                pathLength={100}
+                                strokeDasharray={isComplete ? undefined : "100"}
+                                strokeDashoffset={
+                                  isComplete
+                                    ? undefined
+                                    : (100 * (1 - boltStroke)).toFixed(1)
+                                }
+                              />
+                            </svg>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2 border-t border-white/10 pt-3 font-mono text-[10px]">
+                            <div>
+                              <span className="text-[#A8A59E]">
+                                <TypedBuildText
+                                  text="DAILY AVG"
+                                  progress={p}
+                                  start={0.5}
+                                  end={0.78}
+                                  showCaret={false}
+                                />
+                              </span>
+                              <p className="mt-0.5 text-sm font-bold tabular-nums text-[#FAF8F3]">
+                                <TypedBuildText
+                                  text="13.7 kWh"
+                                  progress={p}
+                                  start={0.6}
+                                  end={0.94}
+                                  showCaret={false}
+                                />
+                              </p>
+                            </div>
+                            <div className="text-right">
+                              <span className="text-[#A8A59E]">
+                                <TypedBuildText
+                                  text="ANOMALIES"
+                                  progress={p}
+                                  start={0.52}
+                                  end={0.8}
+                                  showCaret={false}
+                                />
+                              </span>
+                              <p className="mt-0.5 text-sm font-bold tabular-nums text-[#CDF22B]">
+                                <TypedBuildText
+                                  text="0 OPEN"
+                                  progress={p}
+                                  start={0.64}
+                                  end={0.95}
+                                  showCaret={false}
+                                />
+                              </p>
+                            </div>
+                          </div>
+                        </div>
                       </div>
-                      <div className="text-right">
-                        <span className="text-[#A8A59E]">ANOMALIES</span>
-                        <p className="mt-0.5 text-sm font-bold tabular-nums text-[#CDF22B]">
-                          0 OPEN
-                        </p>
-                      </div>
-                    </div>
-                  </div>
+                    );
+                  }}
+                </AgentBuildable>
 
-                  <div className="relative z-10 -mt-3 ml-2 inline-flex items-center gap-1.5 border border-[#CDF22B]/50 bg-[#08090B] px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#FAF8F3]">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#CDF22B]" />
-                    <span>VERIFIED TELEMETRY ACTIVE</span>
-                  </div>
-                </div>
-              </AgentBuildable>
+                <AgentBuildable
+                  id="hero-artwork-footer"
+                  controller={controller}
+                  isHero
+                  dimW={214}
+                  dimH={28}
+                  className="relative z-10 -mt-3 ml-2 inline-block"
+                >
+                  {({ p }) => (
+                    <div className="inline-flex items-center gap-1.5 border border-[#CDF22B]/50 bg-[#08090B] px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#FAF8F3]">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#CDF22B]" />
+                      <span>
+                        <TypedBuildText
+                          text="VERIFIED TELEMETRY ACTIVE"
+                          progress={p}
+                          start={0.25}
+                          end={0.9}
+                        />
+                      </span>
+                    </div>
+                  )}
+                </AgentBuildable>
+              </div>
             </div>
 
             {/* Right Column: 3 Individual Blueprint Cards + Tech Stack Chips */}
@@ -987,9 +1604,6 @@ export function NoirAgenticLanding({
               {[
                 {
                   id: "hero-card-1",
-                  delay: 0.12,
-                  color: "#38BDF8",
-                  label: "Ingestion Agent",
                   num: "01.",
                   badge: "INGESTION",
                   title: "Verified Bill Ledger",
@@ -997,25 +1611,17 @@ export function NoirAgenticLanding({
                 },
                 {
                   id: "hero-card-2",
-                  delay: 0.24,
-                  color: "#CDF22B",
-                  label: "Baseline Agent",
                   num: "02.",
                   badge: "ANALYTICS",
                   title: "Normalized Baseline",
                   desc: "Deterministic daily kWh trends and explicit multi-currency cost summaries.",
-                  desktopOnly: true,
                 },
                 {
                   id: "hero-card-3",
-                  delay: 0.36,
-                  color: "#F59E0B",
-                  label: "Forecast Agent",
                   num: "03.",
                   badge: "FORECAST",
                   title: "Sub-Second Tariff Sim",
                   desc: "Progressive slab estimation and multi-day projection confidence bands.",
-                  desktopOnly: true,
                 },
               ].map((item) => (
                 <AgentBuildable
@@ -1023,34 +1629,49 @@ export function NoirAgenticLanding({
                   id={item.id}
                   controller={controller}
                   isHero
-                  heroDelay={item.delay}
-                  sizeLabel="380 × 106"
-                  cursor={{
-                    label: item.label,
-                    color: item.color,
-                    desktopOnly: item.desktopOnly,
-                    startX: 12,
-                    startY: 85,
-                    endX: 84,
-                    endY: 18,
-                  }}
+                  dimW={380}
+                  dimH={106}
                 >
-                  <div className="rounded-lg border border-[var(--border)] bg-[var(--ww-surface)] p-4 shadow-sm transition-colors hover:border-[#08090B]/40">
-                    <div className="flex items-center justify-between font-mono text-[11px]">
-                      <span className="text-[var(--ww-text-muted)]">
-                        {item.num}
-                      </span>
-                      <span className="rounded border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-2 py-0.5 text-[10px] uppercase tracking-wider text-[var(--ww-text-muted)]">
-                        {item.badge}
-                      </span>
+                  {({ p }) => (
+                    <div className="rounded-lg border border-[var(--border)] bg-[var(--ww-surface)] p-4 shadow-sm transition-colors hover:border-[#08090B]/40">
+                      <div className="flex items-center justify-between font-mono text-[11px]">
+                        <span className="text-[var(--ww-text-muted)]">
+                          <TypedBuildText
+                            text={item.num}
+                            progress={p}
+                            start={0.2}
+                            end={0.45}
+                            showCaret={false}
+                          />
+                        </span>
+                        <span className="rounded border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-2 py-0.5 text-[10px] uppercase tracking-wider text-[var(--ww-text-muted)]">
+                          <TypedBuildText
+                            text={item.badge}
+                            progress={p}
+                            start={0.26}
+                            end={0.62}
+                            showCaret={false}
+                          />
+                        </span>
+                      </div>
+                      <h2 className="mt-1.5 text-sm font-semibold text-[var(--ww-text)]">
+                        <TypedBuildText
+                          text={item.title}
+                          progress={p}
+                          start={0.34}
+                          end={0.72}
+                        />
+                      </h2>
+                      <p className="mt-1 text-xs leading-relaxed text-[var(--ww-text-muted)]">
+                        <TypedBuildText
+                          text={item.desc}
+                          progress={p}
+                          start={0.48}
+                          end={0.96}
+                        />
+                      </p>
                     </div>
-                    <h2 className="mt-1.5 text-sm font-semibold text-[var(--ww-text)]">
-                      {item.title}
-                    </h2>
-                    <p className="mt-1 text-xs leading-relaxed text-[var(--ww-text-muted)]">
-                      {item.desc}
-                    </p>
-                  </div>
+                  )}
                 </AgentBuildable>
               ))}
 
@@ -1058,20 +1679,11 @@ export function NoirAgenticLanding({
                 id="hero-stack"
                 controller={controller}
                 isHero
-                heroDelay={0.42}
-                sizeLabel="380 × 62"
-                cursor={{
-                  label: "Stack Agent",
-                  color: "#A855F7",
-                  startX: 82,
-                  startY: 80,
-                  endX: 18,
-                  endY: 20,
-                  desktopOnly: true,
-                }}
+                dimW={380}
+                dimH={62}
               >
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {[
+                {({ p }) => {
+                  const techs = [
                     "Next.js",
                     "TypeScript",
                     "Clerk Auth",
@@ -1079,101 +1691,165 @@ export function NoirAgenticLanding({
                     "Groq Vision",
                     "Recharts",
                     "unpdf",
-                  ].map((tech) => (
-                    <span
-                      key={tech}
-                      className="rounded border border-[var(--border)] bg-[var(--ww-surface)] px-2.5 py-1 font-mono text-[11px] text-[var(--ww-text-muted)]"
-                    >
-                      {tech}
-                    </span>
-                  ))}
-                </div>
+                  ];
+                  return (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {techs.map((tech, idx) => {
+                        const chipStart = 0.18 + idx * 0.09;
+                        const chipP = easeOutCubic(
+                          clamp01((p - chipStart) / 0.25),
+                        );
+                        return (
+                          <span
+                            key={tech}
+                            style={
+                              p >= 1
+                                ? undefined
+                                : {
+                                    opacity: chipP,
+                                    transform: `scale(${lerp(0.84, 1, chipP).toFixed(3)})`,
+                                  }
+                            }
+                            className="rounded border border-[var(--border)] bg-[var(--ww-surface)] px-2.5 py-1 font-mono text-[11px] text-[var(--ww-text-muted)]"
+                          >
+                            {tech}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  );
+                }}
               </AgentBuildable>
             </div>
           </div>
 
-          <div className="flex items-center justify-between border-t border-[var(--border)] pt-3 font-mono text-[11px] uppercase tracking-widest text-[var(--ww-text-muted)]">
-            <span>{"// 01.00 SEC_OVERVIEW"}</span>
-            <span>INDEX [01 / 05]</span>
-          </div>
+          <AgentBuildable
+            id="hero-index-bar"
+            controller={controller}
+            isHero
+            dimW={1024}
+            dimH={30}
+          >
+            {({ p }) => (
+              <div className="flex items-center justify-between border-t border-[var(--border)] pt-3 font-mono text-[11px] uppercase tracking-widest text-[var(--ww-text-muted)]">
+                <span>
+                  <TypedBuildText
+                    text="// 01.00 SEC_OVERVIEW"
+                    progress={p}
+                    start={0.22}
+                    end={0.78}
+                    showCaret={false}
+                  />
+                </span>
+                <span>
+                  <TypedBuildText
+                    text="INDEX [01 / 05]"
+                    progress={p}
+                    start={0.4}
+                    end={0.92}
+                    showCaret={false}
+                  />
+                </span>
+              </div>
+            )}
+          </AgentBuildable>
         </section>
 
-        {/* SECTION 2: PHILOSOPHY (INDIVIDUAL SCROLL-DRIVEN BUILD: BOTTOM -> 60% FROM BOTTOM) */}
+        {/* SECTION 2: PHILOSOPHY (8 individually spread & typed sub-elements) */}
         <section className="space-y-4">
-          <AgentBuildable
-            id="phil-heading"
-            controller={controller}
-            sizeLabel="320 × 64"
-            cursor={{
-              label: "Heading Agent",
-              color: "#EF4444",
-              startX: 8,
-              startY: 80,
-              endX: 80,
-              endY: 16,
-            }}
-          >
-            <div className="space-y-1">
-              <p className="font-mono text-[11px] font-semibold uppercase tracking-widest text-[var(--ww-accent)]">
-                SYSTEM PHILOSOPHY
-              </p>
-              <h2 className="text-3xl font-bold tracking-tight text-[var(--ww-text)]">
-                Built for Clarity &amp; Truth
-              </h2>
-            </div>
-          </AgentBuildable>
+          <div className="space-y-1">
+            <AgentBuildable
+              id="phil-eyebrow"
+              controller={controller}
+              dimW={164}
+              dimH={22}
+              className="inline-block"
+            >
+              {({ p }) => (
+                <p className="font-mono text-[11px] font-semibold uppercase tracking-widest text-[var(--ww-accent)]">
+                  <TypedBuildText
+                    text="SYSTEM PHILOSOPHY"
+                    progress={p}
+                    start={0.22}
+                    end={0.86}
+                  />
+                </p>
+              )}
+            </AgentBuildable>
+
+            <AgentBuildable
+              id="phil-title"
+              controller={controller}
+              dimW={340}
+              dimH={40}
+            >
+              {({ p }) => (
+                <h2 className="text-3xl font-bold tracking-tight text-[var(--ww-text)]">
+                  <TypedBuildText
+                    text="Built for Clarity & Truth"
+                    progress={p}
+                    start={0.22}
+                    end={0.92}
+                  />
+                </h2>
+              )}
+            </AgentBuildable>
+          </div>
 
           <div className="grid gap-8 rounded-xl border border-[var(--border)] bg-[var(--ww-surface)] p-6 shadow-sm sm:p-8 lg:grid-cols-12">
             <div className="space-y-4 text-sm leading-relaxed text-[var(--ww-text-muted)] lg:col-span-7">
               <AgentBuildable
-                id="phil-prose"
+                id="phil-para-1"
                 controller={controller}
-                sizeLabel="560 × 120"
-                cursor={{
-                  label: "Copy Agent",
-                  color: "#CDF22B",
-                  startX: 12,
-                  startY: 88,
-                  endX: 86,
-                  endY: 22,
-                }}
+                dimW={560}
+                dimH={74}
               >
-                <div className="space-y-4">
+                {({ p }) => (
                   <p>
-                    WattWise approaches electricity billing like mission-critical
-                    telemetry. Utility tariffs, meter periods, and anomaly thresholds
-                    are computed strictly by deterministic TypeScript engines over{" "}
-                    <strong className="font-semibold text-[var(--ww-text)]">
-                      verified human-confirmed bills
-                    </strong>
-                    .
+                    <TypedBuildText
+                      text="WattWise approaches electricity billing like mission-critical telemetry. Utility tariffs, meter periods, and anomaly thresholds are computed strictly by deterministic TypeScript engines over verified human-confirmed bills."
+                      progress={p}
+                      start={0.18}
+                      end={0.94}
+                    />
                   </p>
+                )}
+              </AgentBuildable>
+
+              <AgentBuildable
+                id="phil-para-2"
+                controller={controller}
+                dimW={560}
+                dimH={56}
+              >
+                {({ p }) => (
                   <p>
-                    Every chart, forecast bound, and anomaly alert preserves explicit
-                    currencies (no mixed-currency conversion guesses) and traceable
-                    row-level ownership in Supabase PostgreSQL.
+                    <TypedBuildText
+                      text="Every chart, forecast bound, and anomaly alert preserves explicit currencies (no mixed-currency conversion guesses) and traceable row-level ownership in Supabase PostgreSQL."
+                      progress={p}
+                      start={0.2}
+                      end={0.94}
+                    />
                   </p>
-                </div>
+                )}
               </AgentBuildable>
 
               <AgentBuildable
                 id="phil-quote"
                 controller={controller}
-                sizeLabel="540 × 58"
-                cursor={{
-                  label: "Callout Agent",
-                  color: "#38BDF8",
-                  startX: 82,
-                  startY: 85,
-                  endX: 14,
-                  endY: 25,
-                  desktopOnly: true,
-                }}
+                dimW={540}
+                dimH={58}
               >
-                <blockquote className="border-l-2 border-[#08090B] bg-[var(--ww-lime)]/20 py-2 pl-4 pr-3 text-sm italic text-[var(--ww-text)]">
-                  &ldquo;AI assists extraction and conversation — never guesses a
-                  single kilowatt-hour or tampers with financial totals.&rdquo;
-                </blockquote>
+                {({ p }) => (
+                  <blockquote className="border-l-2 border-[#08090B] bg-[var(--ww-lime)]/20 py-2 pl-4 pr-3 text-sm italic text-[var(--ww-text)]">
+                    <TypedBuildText
+                      text="“AI assists extraction and conversation — never guesses a single kilowatt-hour or tampers with financial totals.”"
+                      progress={p}
+                      start={0.22}
+                      end={0.95}
+                    />
+                  </blockquote>
+                )}
               </AgentBuildable>
             </div>
 
@@ -1181,258 +1857,351 @@ export function NoirAgenticLanding({
               {[
                 {
                   id: "phil-ax-1",
-                  color: "#22C55E",
-                  label: "Axiom 01 Agent",
                   idx: "01",
                   title: "Verified-Only Analytics",
                   desc: "Needs-review bills remain isolated until you confirm provider dates, units, and totals.",
                 },
                 {
                   id: "phil-ax-2",
-                  color: "#A855F7",
-                  label: "Axiom 02 Agent",
                   idx: "02",
                   title: "Deterministic Explanations",
                   desc: "Anomalies surface exact baseline windows, percentage deltas, and source period evidence.",
-                  desktopOnly: true,
                 },
                 {
                   id: "phil-ax-3",
-                  color: "#F59E0B",
-                  label: "Axiom 03 Agent",
                   idx: "03",
                   title: "Zero Server Key Exposure",
                   desc: "Groq credentials and service keys remain strictly server-side behind per-user RLS.",
-                  desktopOnly: true,
                 },
               ].map((axiom) => (
                 <AgentBuildable
                   key={axiom.id}
                   id={axiom.id}
                   controller={controller}
-                  sizeLabel="380 × 54"
-                  cursor={{
-                    label: axiom.label,
-                    color: axiom.color,
-                    desktopOnly: axiom.desktopOnly,
-                    startX: 86,
-                    startY: 80,
-                    endX: 16,
-                    endY: 18,
-                  }}
+                  dimW={380}
+                  dimH={54}
                 >
-                  <div className="flex items-start gap-3">
-                    <span className="mt-0.5 font-mono text-xs font-bold text-[var(--ww-accent)]">
-                      {axiom.idx}
-                    </span>
-                    <div>
-                      <h3 className="text-sm font-semibold text-[var(--ww-text)]">
-                        {axiom.title}
-                      </h3>
-                      <p className="mt-0.5 text-xs leading-relaxed text-[var(--ww-text-muted)]">
-                        {axiom.desc}
-                      </p>
+                  {({ p }) => (
+                    <div className="flex items-start gap-3">
+                      <span className="mt-0.5 font-mono text-xs font-bold text-[var(--ww-accent)]">
+                        {axiom.idx}
+                      </span>
+                      <div>
+                        <h3 className="text-sm font-semibold text-[var(--ww-text)]">
+                          <TypedBuildText
+                            text={axiom.title}
+                            progress={p}
+                            start={0.24}
+                            end={0.72}
+                          />
+                        </h3>
+                        <p className="mt-0.5 text-xs leading-relaxed text-[var(--ww-text-muted)]">
+                          <TypedBuildText
+                            text={axiom.desc}
+                            progress={p}
+                            start={0.38}
+                            end={0.95}
+                            showCaret={false}
+                          />
+                        </p>
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </AgentBuildable>
               ))}
             </div>
           </div>
         </section>
 
-        {/* SECTION 3: INTERACTIVE 6-LAYER ENGINE INSPECTOR */}
+        {/* SECTION 3: INTERACTIVE 6-LAYER ENGINE INSPECTOR (8 granular parts) */}
         <section id="engine" className="scroll-mt-24 space-y-5">
-          <AgentBuildable
-            id="eng-header"
-            controller={controller}
-            sizeLabel="620 × 104"
-            cursor={{
-              label: "Header Agent",
-              color: "#CDF22B",
-              startX: 8,
-              startY: 85,
-              endX: 72,
-              endY: 22,
-            }}
-          >
-            <div className="space-y-4">
-              <div className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--primary)] px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-widest text-[var(--primary-foreground)]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#08090B]" />
-                <span>CORE ECOSYSTEM</span>
-              </div>
+          <div className="space-y-4">
+            <AgentBuildable
+              id="eng-pill"
+              controller={controller}
+              dimW={154}
+              dimH={28}
+              className="inline-block"
+            >
+              {({ p }) => (
+                <div className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--primary)] px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-widest text-[var(--primary-foreground)]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#08090B]" />
+                  <span>
+                    <TypedBuildText
+                      text="CORE ECOSYSTEM"
+                      progress={p}
+                      start={0.25}
+                      end={0.88}
+                      showCaret={false}
+                    />
+                  </span>
+                </div>
+              )}
+            </AgentBuildable>
 
-              <div className="space-y-2">
-                <h2 className="text-3xl font-bold tracking-tight text-[var(--ww-text)]">
-                  WattWise — 6-Layer Energy Intelligence Stack
-                </h2>
-                <p className="max-w-3xl text-sm text-[var(--ww-text-muted)]">
-                  From local PDF text parsing to grounded voice conversation, every
-                  layer is independently tested, typed, and inspectable.
-                </p>
-              </div>
-            </div>
-          </AgentBuildable>
+            <AgentBuildable
+              id="eng-title"
+              controller={controller}
+              dimW={620}
+              dimH={76}
+            >
+              {({ p }) => (
+                <div className="space-y-2">
+                  <h2 className="text-3xl font-bold tracking-tight text-[var(--ww-text)]">
+                    <TypedBuildText
+                      text="WattWise — 6-Layer Energy Intelligence Stack"
+                      progress={p}
+                      start={0.2}
+                      end={0.78}
+                    />
+                  </h2>
+                  <p className="max-w-3xl text-sm text-[var(--ww-text-muted)]">
+                    <TypedBuildText
+                      text="From local PDF text parsing to grounded voice conversation, every layer is independently tested, typed, and inspectable."
+                      progress={p}
+                      start={0.38}
+                      end={0.96}
+                      showCaret={false}
+                    />
+                  </p>
+                </div>
+              )}
+            </AgentBuildable>
+          </div>
 
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             {[
-              { id: "eng-stat-1", metric: "6", label: "Engine Layers", color: "#38BDF8", cursorLabel: "Metric 01" },
-              { id: "eng-stat-2", metric: "48", label: "Verified Test Suites", color: "#CDF22B", cursorLabel: "Metric 02" },
-              { id: "eng-stat-3", metric: "30d / 90d", label: "Forecast Horizons", color: "#F59E0B", cursorLabel: "Metric 03", desktopOnly: true },
-              { id: "eng-stat-4", metric: "Multi-LLM", label: "Text + Vision Routing", color: "#EC4899", cursorLabel: "Metric 04", desktopOnly: true },
+              { id: "eng-stat-1", metric: "6", label: "Engine Layers" },
+              { id: "eng-stat-2", metric: "48", label: "Verified Test Suites" },
+              { id: "eng-stat-3", metric: "30d / 90d", label: "Forecast Horizons" },
+              { id: "eng-stat-4", metric: "Multi-LLM", label: "Text + Vision Routing" },
             ].map((stat, idx) => (
               <AgentBuildable
                 key={stat.id}
                 id={stat.id}
                 controller={controller}
-                sizeLabel="236 × 94"
-                cursor={{
-                  label: stat.cursorLabel,
-                  color: stat.color,
-                  desktopOnly: stat.desktopOnly,
-                  startX: 14,
-                  startY: 85,
-                  endX: 82,
-                  endY: 18,
-                }}
+                dimW={236}
+                dimH={94}
               >
-                <div className="rounded-lg border border-[var(--border)] bg-[var(--ww-surface)] p-5 text-center shadow-sm">
-                  <p
-                    className={cn(
-                      "text-2xl font-bold tabular-nums",
-                      idx < 3 ? "text-[var(--ww-accent)]" : "text-[var(--ww-text)]",
-                    )}
-                  >
-                    {stat.metric}
-                  </p>
-                  <p className="mt-1 font-mono text-[11px] text-[var(--ww-text-muted)]">
-                    {stat.label}
-                  </p>
-                </div>
+                {({ p }) => (
+                  <div className="rounded-lg border border-[var(--border)] bg-[var(--ww-surface)] p-5 text-center shadow-sm">
+                    <p
+                      className={cn(
+                        "text-2xl font-bold tabular-nums",
+                        idx < 3
+                          ? "text-[var(--ww-accent)]"
+                          : "text-[var(--ww-text)]",
+                      )}
+                    >
+                      <TypedBuildText
+                        text={stat.metric}
+                        progress={p}
+                        start={0.26}
+                        end={0.72}
+                        showCaret={false}
+                      />
+                    </p>
+                    <p className="mt-1 font-mono text-[11px] text-[var(--ww-text-muted)]">
+                      <TypedBuildText
+                        text={stat.label}
+                        progress={p}
+                        start={0.4}
+                        end={0.94}
+                        showCaret={false}
+                      />
+                    </p>
+                  </div>
+                )}
               </AgentBuildable>
             ))}
           </div>
 
-          <AgentBuildable
-            id="eng-tabs"
-            controller={controller}
-            sizeLabel="1024 × 192"
-            cursor={{
-              label: "Tabs & Panel Agent",
-              color: "#A855F7",
-              startX: 10,
-              startY: 78,
-              endX: 86,
-              endY: 22,
-            }}
-          >
-            <div className="space-y-3 pt-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-[11px] font-semibold uppercase tracking-widest text-[var(--ww-text-muted)]">
-                  6-LAYER ARCHITECTURAL STACK
-                </span>
-                <span className="font-mono text-[11px] text-[var(--ww-text-muted)]">
-                  Click a layer to inspect implementation
-                </span>
-              </div>
+          <div className="space-y-3 pt-2">
+            <AgentBuildable
+              id="eng-stack-bar"
+              controller={controller}
+              dimW={1024}
+              dimH={74}
+            >
+              {({ p }) => (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] font-semibold uppercase tracking-widest text-[var(--ww-text-muted)]">
+                      <TypedBuildText
+                        text="6-LAYER ARCHITECTURAL STACK"
+                        progress={p}
+                        start={0.22}
+                        end={0.75}
+                        showCaret={false}
+                      />
+                    </span>
+                    <span className="font-mono text-[11px] text-[var(--ww-text-muted)]">
+                      Click a layer to inspect implementation
+                    </span>
+                  </div>
 
-              <div className="flex flex-wrap gap-2" role="tablist" aria-label="Architecture layers">
-                {ENGINE_LAYERS.map((layer) => {
-                  const active = layer.id === selectedLayer.id;
+                  <div
+                    className="flex flex-wrap gap-2"
+                    role="tablist"
+                    aria-label="Architecture layers"
+                  >
+                    {ENGINE_LAYERS.map((layer) => {
+                      const active = layer.id === selectedLayer.id;
+                      return (
+                        <button
+                          key={layer.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          onClick={() => setActiveLayerId(layer.id)}
+                          className={cn(
+                            "rounded-md border px-3 py-1.5 font-mono text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
+                            active
+                              ? "border-[#08090B]/20 bg-[var(--primary)] font-semibold text-[var(--primary-foreground)]"
+                              : "border-[var(--border)] bg-[var(--ww-surface)] text-[var(--ww-text-muted)] hover:bg-[var(--ww-surface-hover)] hover:text-[var(--ww-text)]",
+                          )}
+                        >
+                          {layer.tab}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </AgentBuildable>
+
+            <AgentBuildable
+              id="eng-panel"
+              controller={controller}
+              dimW={1024}
+              dimH={154}
+            >
+              {({ p }) => (
+                <div
+                  role="tabpanel"
+                  className="rounded-xl border border-[var(--border)] bg-[var(--ww-surface)] p-6 shadow-sm"
+                >
+                  <p className="font-mono text-[11px] uppercase tracking-widest text-[var(--ww-accent)]">
+                    <TypedBuildText
+                      text={selectedLayer.code}
+                      progress={p}
+                      start={0.18}
+                      end={0.62}
+                      showCaret={false}
+                    />
+                  </p>
+                  <h3 className="mt-2 text-lg font-semibold text-[var(--ww-text)]">
+                    <TypedBuildText
+                      text={selectedLayer.title}
+                      progress={p}
+                      start={0.28}
+                      end={0.78}
+                    />
+                  </h3>
+                  <p className="mt-2 max-w-3xl text-sm leading-relaxed text-[var(--ww-text-muted)]">
+                    <TypedBuildText
+                      text={selectedLayer.description}
+                      progress={p}
+                      start={0.4}
+                      end={0.95}
+                      showCaret={false}
+                    />
+                  </p>
+                  <span className="mt-4 inline-block rounded border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-2.5 py-1 font-mono text-[11px] text-[var(--ww-text-muted)]">
+                    {selectedLayer.tag}
+                  </span>
+                </div>
+              )}
+            </AgentBuildable>
+          </div>
+        </section>
+
+        {/* SECTION 4: CAPABILITY MATRIX GRID (Header, filters & all 6 cards built individually) */}
+        <section id="matrix" className="scroll-mt-24 space-y-5">
+          <div className="space-y-2">
+            <AgentBuildable
+              id="mat-eyebrow"
+              controller={controller}
+              dimW={168}
+              dimH={22}
+              className="inline-block"
+            >
+              {({ p }) => (
+                <p className="font-mono text-[11px] font-semibold uppercase tracking-widest text-[var(--ww-accent)]">
+                  <TypedBuildText
+                    text="TECHNICAL MATRIX"
+                    progress={p}
+                    start={0.22}
+                    end={0.86}
+                  />
+                </p>
+              )}
+            </AgentBuildable>
+
+            <AgentBuildable
+              id="mat-title"
+              controller={controller}
+              dimW={540}
+              dimH={68}
+            >
+              {({ p }) => (
+                <div className="space-y-2">
+                  <h2 className="text-3xl font-bold tracking-tight text-[var(--ww-text)]">
+                    <TypedBuildText
+                      text="Specialized Capabilities & Modules"
+                      progress={p}
+                      start={0.2}
+                      end={0.78}
+                    />
+                  </h2>
+                  <p className="max-w-2xl text-sm text-[var(--ww-text-muted)]">
+                    <TypedBuildText
+                      text="Every module maps directly to live routes inside your WattWise workspace."
+                      progress={p}
+                      start={0.38}
+                      end={0.95}
+                      showCaret={false}
+                    />
+                  </p>
+                </div>
+              )}
+            </AgentBuildable>
+          </div>
+
+          <AgentBuildable
+            id="mat-filters"
+            controller={controller}
+            dimW={420}
+            dimH={38}
+            className="inline-block"
+          >
+            <div className="flex flex-wrap gap-2">
+              {(["All", "Core Analytics", "AI & Automation"] as const).map(
+                (filterName) => {
+                  const active = matrixFilter === filterName;
+                  const label =
+                    filterName === "All"
+                      ? `All Modules (${MATRIX_MODULES.length})`
+                      : filterName;
                   return (
                     <button
-                      key={layer.id}
+                      key={filterName}
                       type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => setActiveLayerId(layer.id)}
+                      onClick={() => setMatrixFilter(filterName)}
                       className={cn(
-                        "rounded-md border px-3 py-1.5 font-mono text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
+                        "rounded-md border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
                         active
                           ? "border-[#08090B]/20 bg-[var(--primary)] font-semibold text-[var(--primary-foreground)]"
                           : "border-[var(--border)] bg-[var(--ww-surface)] text-[var(--ww-text-muted)] hover:bg-[var(--ww-surface-hover)] hover:text-[var(--ww-text)]",
                       )}
                     >
-                      {layer.tab}
+                      {label}
                     </button>
                   );
-                })}
-              </div>
-
-              <div
-                role="tabpanel"
-                className="rounded-xl border border-[var(--border)] bg-[var(--ww-surface)] p-6 shadow-sm"
-              >
-                <p className="font-mono text-[11px] uppercase tracking-widest text-[var(--ww-accent)]">
-                  {selectedLayer.code}
-                </p>
-                <h3 className="mt-2 text-lg font-semibold text-[var(--ww-text)]">
-                  {selectedLayer.title}
-                </h3>
-                <p className="mt-2 max-w-3xl text-sm leading-relaxed text-[var(--ww-text-muted)]">
-                  {selectedLayer.description}
-                </p>
-                <span className="mt-4 inline-block rounded border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-2.5 py-1 font-mono text-[11px] text-[var(--ww-text-muted)]">
-                  {selectedLayer.tag}
-                </span>
-              </div>
+                },
+              )}
             </div>
           </AgentBuildable>
-        </section>
-
-        {/* SECTION 4: CAPABILITY MATRIX GRID (INDIVIDUAL CARDS BUILT BY INDIVIDUAL CURSORS) */}
-        <section id="matrix" className="scroll-mt-24 space-y-5">
-          <AgentBuildable
-            id="mat-header"
-            controller={controller}
-            sizeLabel="540 × 84"
-            cursor={{
-              label: "Matrix Agent",
-              color: "#38BDF8",
-              startX: 12,
-              startY: 82,
-              endX: 78,
-              endY: 18,
-            }}
-          >
-            <div className="space-y-2">
-              <p className="font-mono text-[11px] font-semibold uppercase tracking-widest text-[var(--ww-accent)]">
-                TECHNICAL MATRIX
-              </p>
-              <h2 className="text-3xl font-bold tracking-tight text-[var(--ww-text)]">
-                Specialized Capabilities &amp; Modules
-              </h2>
-              <p className="max-w-2xl text-sm text-[var(--ww-text-muted)]">
-                Every module maps directly to live routes inside your WattWise workspace.
-              </p>
-            </div>
-          </AgentBuildable>
-
-          <div className="flex flex-wrap gap-2">
-            {(["All", "Core Analytics", "AI & Automation"] as const).map(
-              (filterName) => {
-                const active = matrixFilter === filterName;
-                const label =
-                  filterName === "All"
-                    ? `All Modules (${MATRIX_MODULES.length})`
-                    : filterName;
-                return (
-                  <button
-                    key={filterName}
-                    type="button"
-                    onClick={() => setMatrixFilter(filterName)}
-                    className={cn(
-                      "rounded-md border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
-                      active
-                        ? "border-[#08090B]/20 bg-[var(--primary)] font-semibold text-[var(--primary-foreground)]"
-                        : "border-[var(--border)] bg-[var(--ww-surface)] text-[var(--ww-text-muted)] hover:bg-[var(--ww-surface-hover)] hover:text-[var(--ww-text)]",
-                    )}
-                  >
-                    {label}
-                  </button>
-                );
-              },
-            )}
-          </div>
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {filteredMatrix.map((mod) => {
@@ -1442,180 +2211,243 @@ export function NoirAgenticLanding({
                   key={mod.id}
                   id={`mat-${mod.id}`}
                   controller={controller}
-                  sizeLabel="326 × 188"
-                  cursor={{
-                    label: mod.cursorLabel,
-                    color: mod.cursorColor,
-                    desktopOnly: "desktopOnlyCursor" in mod ? mod.desktopOnlyCursor : false,
-                    startX: 16,
-                    startY: 85,
-                    endX: 84,
-                    endY: 16,
-                  }}
+                  dimW={326}
+                  dimH={188}
                 >
-                  <Link
-                    href={href}
-                    className="group flex h-full flex-col justify-between rounded-xl border border-[var(--border)] bg-[var(--ww-surface)] p-5 shadow-sm transition-colors hover:border-[#08090B]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
-                        <span className="rounded border border-[var(--border)] bg-[var(--ww-lime)]/30 px-2 py-0.5 text-[10px] font-semibold text-[var(--ww-text)]">
-                          {mod.badge}
-                        </span>
-                        <span className="flex items-center gap-1 text-[var(--ww-text-muted)]">
-                          <span>{mod.id}</span>
-                          <ArrowUpRight
-                            className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
-                            aria-hidden="true"
+                  {({ p }) => (
+                    <Link
+                      href={href}
+                      className="group flex h-full flex-col justify-between rounded-xl border border-[var(--border)] bg-[var(--ww-surface)] p-5 shadow-sm transition-colors hover:border-[#08090B]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
+                          <span className="rounded border border-[var(--border)] bg-[var(--ww-lime)]/30 px-2 py-0.5 text-[10px] font-semibold text-[var(--ww-text)]">
+                            <TypedBuildText
+                              text={mod.badge}
+                              progress={p}
+                              start={0.22}
+                              end={0.58}
+                              showCaret={false}
+                            />
+                          </span>
+                          <span className="flex items-center gap-1 text-[var(--ww-text-muted)]">
+                            <span>{mod.id}</span>
+                            <ArrowUpRight
+                              className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                              aria-hidden="true"
+                            />
+                          </span>
+                        </div>
+                        <h3 className="mt-3 text-base font-semibold text-[var(--ww-text)]">
+                          <TypedBuildText
+                            text={mod.title}
+                            progress={p}
+                            start={0.3}
+                            end={0.72}
                           />
-                        </span>
+                        </h3>
+                        <p className="mt-1.5 text-xs leading-relaxed text-[var(--ww-text-muted)]">
+                          <TypedBuildText
+                            text={mod.description}
+                            progress={p}
+                            start={0.44}
+                            end={0.95}
+                            showCaret={false}
+                          />
+                        </p>
                       </div>
-                      <h3 className="mt-3 text-base font-semibold text-[var(--ww-text)]">
-                        {mod.title}
-                      </h3>
-                      <p className="mt-1.5 text-xs leading-relaxed text-[var(--ww-text-muted)]">
-                        {mod.description}
-                      </p>
-                    </div>
-                    <div className="mt-4 flex flex-wrap gap-1.5">
-                      {mod.tags.map((tag) => (
-                        <span
-                          key={tag}
-                          className="rounded border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-2 py-0.5 font-mono text-[10px] text-[var(--ww-text-muted)]"
-                        >
-                          {tag}
-                        </span>
-                      ))}
-                    </div>
-                  </Link>
+                      <div className="mt-4 flex flex-wrap gap-1.5">
+                        {mod.tags.map((tag, tagIdx) => {
+                          const tagP = easeOutCubic(
+                            clamp01((p - (0.58 + tagIdx * 0.1)) / 0.25),
+                          );
+                          return (
+                            <span
+                              key={tag}
+                              style={
+                                p >= 1
+                                  ? undefined
+                                  : {
+                                      opacity: tagP,
+                                      transform: `scale(${lerp(0.86, 1, tagP).toFixed(3)})`,
+                                    }
+                              }
+                              className="rounded border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-2 py-0.5 font-mono text-[10px] text-[var(--ww-text-muted)]"
+                            >
+                              {tag}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </Link>
+                  )}
                 </AgentBuildable>
               );
             })}
           </div>
         </section>
 
-        {/* SECTION 5: DIRECT ACCESS CTA CARD (LAST-SCREEN COMPLETION HANDLED) */}
+        {/* SECTION 5: DIRECT ACCESS CTA CARD (5 individually built blocks) */}
         <section id="access" className="scroll-mt-24">
           <div className="mx-auto max-w-3xl rounded-2xl border border-[var(--border)] bg-[var(--ww-surface)] px-6 py-12 text-center shadow-sm sm:px-10">
             <AgentBuildable
+              id="acc-eyebrow"
+              controller={controller}
+              dimW={140}
+              dimH={22}
+              className="mx-auto inline-block"
+            >
+              {({ p }) => (
+                <p className="font-mono text-[11px] font-semibold uppercase tracking-widest text-[var(--ww-accent)]">
+                  <TypedBuildText
+                    text="DIRECT ACCESS"
+                    progress={p}
+                    start={0.22}
+                    end={0.86}
+                  />
+                </p>
+              )}
+            </AgentBuildable>
+
+            <AgentBuildable
               id="acc-headline"
               controller={controller}
-              sizeLabel="480 × 112"
-              cursor={{
-                label: "Headline Agent",
-                color: "#F59E0B",
-                startX: 14,
-                startY: 80,
-                endX: 84,
-                endY: 16,
-              }}
+              dimW={480}
+              dimH={94}
+              className="mt-3"
             >
-              <div>
-                <p className="font-mono text-[11px] font-semibold uppercase tracking-widest text-[var(--ww-accent)]">
-                  DIRECT ACCESS
-                </p>
-                <h2 className="mt-3 text-3xl font-bold tracking-tight text-[var(--ww-text)] sm:text-4xl">
-                  Let&apos;s Decode Every Kilowatt.
-                </h2>
-                <p className="mx-auto mt-3 max-w-lg text-sm leading-relaxed text-[var(--ww-text-muted)]">
-                  {userEmail
-                    ? `Signed in as ${userEmail}. Jump straight into your verified bills, analytics, and forecast workspace.`
-                    : "Sign in with Google or email OTP to analyze utility bills, flag anomalies, and forecast monthly costs."}
-                </p>
-              </div>
+              {({ p }) => (
+                <div>
+                  <h2 className="text-3xl font-bold tracking-tight text-[var(--ww-text)] sm:text-4xl">
+                    <TypedBuildText
+                      text="Let's Decode Every Kilowatt."
+                      progress={p}
+                      start={0.2}
+                      end={0.78}
+                    />
+                  </h2>
+                  <p className="mx-auto mt-3 max-w-lg text-sm leading-relaxed text-[var(--ww-text-muted)]">
+                    <TypedBuildText
+                      text={
+                        userEmail
+                          ? `Signed in as ${userEmail}. Jump straight into your verified bills, analytics, and forecast workspace.`
+                          : "Sign in with Google or email OTP to analyze utility bills, flag anomalies, and forecast monthly costs."
+                      }
+                      progress={p}
+                      start={0.36}
+                      end={0.95}
+                      showCaret={false}
+                    />
+                  </p>
+                </div>
+              )}
             </AgentBuildable>
 
             <AgentBuildable
               id="acc-cta"
               controller={controller}
-              sizeLabel="440 × 52"
+              dimW={440}
+              dimH={52}
               className="mx-auto mt-7 inline-block"
-              cursor={{
-                label: "Launch Agent",
-                color: "#CDF22B",
-                startX: 84,
-                startY: 82,
-                endX: 16,
-                endY: 22,
-              }}
             >
-              <div className="inline-flex flex-wrap items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--ww-bg)] p-2">
-                <span className="px-3 font-mono text-xs text-[var(--ww-text)]">
-                  wattwise.app
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void handleCopyEndpoint()}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--ww-surface)] px-3 text-xs font-medium text-[var(--ww-text-muted)] hover:text-[var(--ww-text)]"
-                >
-                  {copiedUrl ? (
-                    <Check className="h-3.5 w-3.5 text-[#16A34A]" aria-hidden="true" />
-                  ) : (
-                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                  )}
-                  <span>{copiedUrl ? "Copied URL" : "Copy Live URL"}</span>
-                </button>
-                <Link
-                  href={isAuthenticated ? "/dashboard" : "/login"}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[var(--primary)] px-4 text-xs font-semibold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--ww-lime-hover)]"
-                >
-                  <span>
-                    {isAuthenticated ? "Open Dashboard" : "Sign in to Workspace"}
+              {({ p }) => (
+                <div className="inline-flex flex-wrap items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--ww-bg)] p-2">
+                  <span className="px-3 font-mono text-xs text-[var(--ww-text)]">
+                    <TypedBuildText
+                      text="wattwise.app"
+                      progress={p}
+                      start={0.25}
+                      end={0.68}
+                      showCaret={false}
+                    />
                   </span>
-                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyEndpoint()}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--ww-surface)] px-3 text-xs font-medium text-[var(--ww-text-muted)] hover:text-[var(--ww-text)]"
+                  >
+                    {copiedUrl ? (
+                      <Check
+                        className="h-3.5 w-3.5 text-[#16A34A]"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    <span>{copiedUrl ? "Copied URL" : "Copy Live URL"}</span>
+                  </button>
+                  <Link
+                    href={isAuthenticated ? "/dashboard" : "/login"}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[var(--primary)] px-4 text-xs font-semibold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--ww-lime-hover)]"
+                  >
+                    <span>
+                      {isAuthenticated
+                        ? "Open Dashboard"
+                        : "Sign in to Workspace"}
+                    </span>
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                </div>
+              )}
+            </AgentBuildable>
+
+            <AgentBuildable
+              id="acc-links"
+              controller={controller}
+              dimW={390}
+              dimH={38}
+              className="mx-auto mt-5 block w-fit"
+            >
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {[
+                  {
+                    label: "Bills & OCR",
+                    href: isAuthenticated
+                      ? "/bills"
+                      : "/login?redirectTo=%2Fbills",
+                  },
+                  {
+                    label: "Tariff Estimator",
+                    href: isAuthenticated
+                      ? "/tariffs"
+                      : "/login?redirectTo=%2Ftariffs",
+                  },
+                  {
+                    label: "AI Assistant",
+                    href: isAuthenticated
+                      ? "/assistant"
+                      : "/login?redirectTo=%2Fassistant",
+                  },
+                ].map((quick) => (
+                  <Link
+                    key={quick.label}
+                    href={quick.href}
+                    className="rounded-md border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-3 py-1.5 font-mono text-xs text-[var(--ww-text-muted)] transition-colors hover:bg-[var(--ww-surface-hover)] hover:text-[var(--ww-text)]"
+                  >
+                    {quick.label}
+                  </Link>
+                ))}
               </div>
             </AgentBuildable>
 
             <AgentBuildable
               id="acc-footer"
               controller={controller}
-              sizeLabel="520 × 84"
-              cursor={{
-                label: "Footer Agent",
-                color: "#38BDF8",
-                startX: 12,
-                startY: 80,
-                endX: 86,
-                endY: 24,
-                desktopOnly: true,
-              }}
+              dimW={520}
+              dimH={44}
+              className="mt-8"
             >
-              <div>
-                <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-                  {[
-                    {
-                      label: "Bills & OCR",
-                      href: isAuthenticated ? "/bills" : "/login?redirectTo=%2Fbills",
-                    },
-                    {
-                      label: "Tariff Estimator",
-                      href: isAuthenticated
-                        ? "/tariffs"
-                        : "/login?redirectTo=%2Ftariffs",
-                    },
-                    {
-                      label: "AI Assistant",
-                      href: isAuthenticated
-                        ? "/assistant"
-                        : "/login?redirectTo=%2Fassistant",
-                    },
-                  ].map((quick) => (
-                    <Link
-                      key={quick.label}
-                      href={quick.href}
-                      className="rounded-md border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-3 py-1.5 font-mono text-xs text-[var(--ww-text-muted)] transition-colors hover:bg-[var(--ww-surface-hover)] hover:text-[var(--ww-text)]"
-                    >
-                      {quick.label}
-                    </Link>
-                  ))}
-                </div>
-
-                <p className="mt-8 border-t border-[var(--border)] pt-6 font-mono text-[11px] text-[var(--ww-text-muted)]">
-                  &copy; {new Date().getFullYear()} WattWise. Soft Ivory &amp; Midnight
-                  Obsidian telemetry UI. Built from first principles.
+              {({ p }) => (
+                <p className="border-t border-[var(--border)] pt-6 font-mono text-[11px] text-[var(--ww-text-muted)]">
+                  <TypedBuildText
+                    text={`© ${new Date().getFullYear()} WattWise. Soft Ivory & Midnight Obsidian telemetry UI. Built from first principles.`}
+                    progress={p}
+                    start={0.22}
+                    end={0.94}
+                    showCaret={false}
+                  />
                 </p>
-              </div>
+              )}
             </AgentBuildable>
           </div>
         </section>

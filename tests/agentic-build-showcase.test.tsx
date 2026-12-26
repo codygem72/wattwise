@@ -1,14 +1,23 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { NoirAgenticLanding } from "@/components/landing/noir-agentic-landing";
+import {
+  createRandomizedBuildMap,
+  HERO_ELEMENT_IDS,
+  NoirAgenticLanding,
+  SCROLL_ELEMENT_IDS,
+} from "@/components/landing/noir-agentic-landing";
 
 const originalMatchMedia = window.matchMedia;
+const originalRaf = window.requestAnimationFrame;
+const originalCancelRaf = window.cancelAnimationFrame;
 
 afterEach(() => {
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
     value: originalMatchMedia,
   });
+  window.requestAnimationFrame = originalRaf;
+  window.cancelAnimationFrame = originalCancelRaf;
   vi.restoreAllMocks();
 });
 
@@ -36,6 +45,122 @@ describe("NoirAgenticLanding", () => {
     ).toBeTruthy();
   });
 
+  it("randomizes build order, agent assignments, spread origins, and trajectories per seed across ~49 elements with 4 agents", () => {
+    const mapA = createRandomizedBuildMap(101);
+    const mapB = createRandomizedBuildMap(9091);
+
+    expect(mapA.agents).toHaveLength(4);
+    expect(mapB.agents).toHaveLength(4);
+
+    const allIds = [...HERO_ELEMENT_IDS, ...SCROLL_ELEMENT_IDS];
+    expect(allIds.length).toBeGreaterThanOrEqual(48);
+
+    allIds.forEach((id) => {
+      expect(mapA.plans[id]).toBeDefined();
+      expect(mapB.plans[id]).toBeDefined();
+    });
+
+    const differedCount = HERO_ELEMENT_IDS.filter(
+      (id) =>
+        mapA.plans[id].heroDelay !== mapB.plans[id].heroDelay ||
+        mapA.plans[id].agentSlot !== mapB.plans[id].agentSlot ||
+        mapA.plans[id].spreadFrom !== mapB.plans[id].spreadFrom,
+    ).length;
+
+    expect(differedCount).toBeGreaterThan(8);
+  });
+
+  it("caps active simultaneous cursors to <= 4 while building 49 elements and permanently hides cursors on completion", () => {
+    let nowMs = 0;
+    const rafQueue = new Map<number, FrameRequestCallback>();
+    let nextRafId = 1;
+
+    window.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
+      const id = nextRafId++;
+      rafQueue.set(id, cb);
+      return id;
+    });
+    window.cancelAnimationFrame = vi.fn((id: number) => {
+      rafQueue.delete(id);
+    });
+
+    const flushRafAt = (targetMs: number) => {
+      nowMs = targetMs;
+      const pending = Array.from(rafQueue.entries());
+      rafQueue.clear();
+      pending.forEach(([, cb]) => cb(nowMs));
+    };
+
+    render(<NoirAgenticLanding isAuthenticated={false} />);
+
+    expect(
+      document.querySelectorAll("[data-agent-buildable]").length,
+    ).toBeGreaterThanOrEqual(48);
+
+    // Mid-hero assembly: step frame-by-frame across separate acts so React commits & schedules RAFs cleanly
+    act(() => flushRafAt(16));
+    act(() => flushRafAt(32));
+    act(() => flushRafAt(600));
+    act(() => flushRafAt(616));
+    act(() => flushRafAt(632));
+
+    const midCursors = document.querySelectorAll("[data-agent-cursor]");
+    const midWireframes = document.querySelectorAll("[data-agent-wireframe]");
+    expect(midCursors.length).toBeGreaterThanOrEqual(1);
+    expect(midCursors.length).toBeLessThanOrEqual(4);
+    expect(midWireframes.length).toBeGreaterThan(0);
+
+    // Simulate scrolling to the bottom of the page once Hero & Scroll complete
+    Object.defineProperty(window, "innerHeight", {
+      configurable: true,
+      value: 900,
+    });
+    Object.defineProperty(window, "scrollY", {
+      configurable: true,
+      value: 3000,
+    });
+    Object.defineProperty(document.documentElement, "scrollHeight", {
+      configurable: true,
+      value: 3900,
+    });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      top: 100,
+      bottom: 200,
+      left: 0,
+      right: 300,
+      width: 300,
+      height: 100,
+      x: 0,
+      y: 100,
+      toJSON: () => ({}),
+    });
+
+    act(() => flushRafAt(2600));
+    act(() => {
+      window.dispatchEvent(new Event("scroll"));
+      flushRafAt(2620);
+    });
+    act(() => flushRafAt(2640));
+
+    // Website build finished: ZERO cursors & ZERO wireframes remain
+    expect(document.querySelectorAll("[data-agent-cursor]")).toHaveLength(0);
+    expect(document.querySelectorAll("[data-agent-wireframe]")).toHaveLength(0);
+
+    // Scrolling back to top NEVER brings any cursors back
+    Object.defineProperty(window, "scrollY", {
+      configurable: true,
+      value: 0,
+    });
+    act(() => {
+      window.dispatchEvent(new Event("scroll"));
+      flushRafAt(2700);
+    });
+    act(() => flushRafAt(2716));
+
+    expect(document.querySelectorAll("[data-agent-cursor]")).toHaveLength(0);
+    expect(document.querySelectorAll("[data-agent-wireframe]")).toHaveLength(0);
+  });
+
   it("shows completed state immediately with zero wireframe/cursor overlays under prefers-reduced-motion", () => {
     Object.defineProperty(window, "matchMedia", {
       configurable: true,
@@ -54,7 +179,8 @@ describe("NoirAgenticLanding", () => {
     render(<NoirAgenticLanding isAuthenticated userEmail="user@example.com" />);
 
     expect(screen.queryByText("547 × 61")).toBeNull();
-    expect(screen.queryByText("Nav Agent")).toBeNull();
+    expect(document.querySelectorAll("[data-agent-cursor]")).toHaveLength(0);
+    expect(document.querySelectorAll("[data-agent-wireframe]")).toHaveLength(0);
     expect(screen.getByRole("link", { name: /open workspace/i })).toBeTruthy();
   });
 });
