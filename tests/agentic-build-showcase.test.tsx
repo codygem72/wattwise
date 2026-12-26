@@ -135,12 +135,12 @@ describe("NoirAgenticLanding", () => {
       toJSON: () => ({}),
     });
 
-    act(() => flushRafAt(2600));
+    act(() => flushRafAt(4800));
     act(() => {
       window.dispatchEvent(new Event("scroll"));
-      flushRafAt(2620);
+      flushRafAt(4820);
     });
-    act(() => flushRafAt(2640));
+    act(() => flushRafAt(4840));
 
     // Website build finished: ZERO cursors & ZERO wireframes remain
     expect(document.querySelectorAll("[data-agent-cursor]")).toHaveLength(0);
@@ -153,9 +153,9 @@ describe("NoirAgenticLanding", () => {
     });
     act(() => {
       window.dispatchEvent(new Event("scroll"));
-      flushRafAt(2700);
+      flushRafAt(4900);
     });
-    act(() => flushRafAt(2716));
+    act(() => flushRafAt(4916));
 
     expect(document.querySelectorAll("[data-agent-cursor]")).toHaveLength(0);
     expect(document.querySelectorAll("[data-agent-wireframe]")).toHaveLength(0);

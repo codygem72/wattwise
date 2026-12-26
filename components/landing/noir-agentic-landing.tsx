@@ -291,7 +291,7 @@ export function createRandomizedBuildMap(seed: number): {
     perAgentCount[slot] += 1;
     plans[id] = {
       agentSlot: slot,
-      heroDelay: i * 0.035,
+      heroDelay: i * 0.025,
       scrollStagger: 0,
       spreadFrom: SPREAD_ORIGINS[Math.floor(rng() * SPREAD_ORIGINS.length)],
       bendX: (rng() - 0.5) * 26,
@@ -309,7 +309,7 @@ export function createRandomizedBuildMap(seed: number): {
       SPREAD_ORIGINS[Math.floor(rng() * SPREAD_ORIGINS.length)];
     plans[id] = {
       agentSlot: slot,
-      heroDelay: Math.min(0.62, 0.06 + queuePos * 0.13 + rng() * 0.035),
+      heroDelay: Math.min(0.58, 0.05 + queuePos * 0.125 + rng() * 0.025),
       scrollStagger: 0,
       spreadFrom,
       bendX: (rng() - 0.5) * 32,
@@ -326,7 +326,7 @@ export function createRandomizedBuildMap(seed: number): {
     plans[id] = {
       agentSlot: slot,
       heroDelay: 0,
-      scrollStagger: rng() * 0.13,
+      scrollStagger: rng() * 0.16,
       spreadFrom: SPREAD_ORIGINS[Math.floor(rng() * SPREAD_ORIGINS.length)],
       bendX: (rng() - 0.5) * 34,
       bendY: (rng() - 0.5) * 28,
@@ -493,7 +493,7 @@ function createBuildStore(initialReducedMotion: boolean): BuildController {
         ? Math.min(0.05, Math.max(0.008, (now - lastScrollTickMs) / 1000))
         : 0.016;
     lastScrollTickMs = now;
-    const maxScrollStep = 1.1 * dtSec;
+    const maxScrollStep = 0.55 * dtSec;
 
     const vh = window.innerHeight || 800;
     const docHeight = document.documentElement?.scrollHeight || vh;
@@ -512,7 +512,7 @@ function createBuildStore(initialReducedMotion: boolean): BuildController {
       let nextMaxP = entry.maxP;
 
       if (entry.isHero) {
-        const raw = clamp01((heroClock - plan.heroDelay) / 0.36);
+        const raw = clamp01((heroClock - plan.heroDelay) / 0.4);
         const quantized = raw >= 0.985 ? 1 : Math.round(raw * 500) / 500;
         nextMaxP = Math.max(entry.maxP, quantized);
       } else {
@@ -685,12 +685,12 @@ function useAgentBuildController(reducedMotion: boolean): BuildController {
     return () => window.cancelAnimationFrame(raf);
   }, [reducedMotion, store]);
 
-  // Deliberate 60-120fps Hero assembly (~2.2s so cursor choreography is unhurried & clear)
+  // Unhurried 60-120fps Hero assembly (~4.2s so every box spread & typed phrase is clearly visible)
   React.useEffect(() => {
     if (reducedMotion || typeof window === "undefined") return;
     let raf = 0;
     let start: number | null = null;
-    const duration = 2200;
+    const duration = 4200;
 
     const tick = (now: number) => {
       if (start === null) start = now;
