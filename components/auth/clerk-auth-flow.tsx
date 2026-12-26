@@ -1,9 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { useSignIn, useSignUp } from "@clerk/nextjs";
+import { useClerk, useSignIn, useSignUp } from "@clerk/nextjs";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ArrowRight, KeyRound, Mail } from "lucide-react";
 import {
   DominoOtp,
@@ -38,7 +37,7 @@ export function ClerkAuthFlow({
   mode,
   redirectTo = "/dashboard",
 }: ClerkAuthFlowProps) {
-  const router = useRouter();
+  const clerk = useClerk();
   const { signIn, fetchStatus: signInFetchStatus } = useSignIn();
   const { signUp, fetchStatus: signUpFetchStatus } = useSignUp();
 
@@ -59,14 +58,28 @@ export function ClerkAuthFlow({
     signUpFetchStatus === "fetching";
 
   const completeAndRedirect = React.useCallback(async () => {
+    let navigated = false;
+    const navigate = async () => {
+      navigated = true;
+      window.location.assign(redirectTo);
+    };
+
     if (mode === "sign-in" && signIn) {
-      await signIn.finalize();
+      const { error } = await signIn.finalize({ navigate });
+      if (error && signIn.createdSessionId) {
+        await clerk.setActive({ session: signIn.createdSessionId, navigate });
+      }
     } else if (mode === "sign-up" && signUp) {
-      await signUp.finalize();
+      const { error } = await signUp.finalize({ navigate });
+      if (error && signUp.createdSessionId) {
+        await clerk.setActive({ session: signUp.createdSessionId, navigate });
+      }
     }
-    router.replace(redirectTo);
-    router.refresh();
-  }, [mode, redirectTo, router, signIn, signUp]);
+
+    if (!navigated) {
+      window.location.assign(redirectTo);
+    }
+  }, [clerk, mode, redirectTo, signIn, signUp]);
 
   const handleGoogleSignIn = async () => {
     setFormError(null);
@@ -124,7 +137,10 @@ export function ClerkAuthFlow({
             await completeAndRedirect();
             return;
           }
-          if (signIn.status === "needs_second_factor") {
+          if (
+            signIn.status === "needs_second_factor" ||
+            signIn.status === "needs_client_trust"
+          ) {
             const sendRes = await signIn.mfa.sendEmailCode();
             if (sendRes.error) {
               setFormError(getErrorMessage(sendRes.error, "Could not send verification code."));
@@ -184,12 +200,14 @@ export function ClerkAuthFlow({
     try {
       if (mode === "sign-in") {
         if (!signIn) return;
-        const res =
-          signIn.status === "needs_second_factor"
-            ? await signIn.mfa.verifyEmailCode({ code })
-            : await signIn.emailCode.verifyCode({ code });
+        const isSecondFactor =
+          signIn.status === "needs_second_factor" ||
+          signIn.status === "needs_client_trust";
+        const res = isSecondFactor
+          ? await signIn.mfa.verifyEmailCode({ code })
+          : await signIn.emailCode.verifyCode({ code });
 
-        if (res.error || signIn.status !== "complete") {
+        if (res.error) {
           setOtpStatus("error");
           setFailedCode(code);
           setOtpError(getErrorMessage(res.error, "Invalid or expired code."));
@@ -198,13 +216,49 @@ export function ClerkAuthFlow({
           }, 700);
           return;
         }
+
+        if (
+          signIn.status === "needs_second_factor" ||
+          signIn.status === "needs_client_trust"
+        ) {
+          await signIn.mfa.sendEmailCode();
+          setOtpStatus("idle");
+          setOtpError(
+            "Device verification required. A second 6-digit code was sent to your email.",
+          );
+          return;
+        }
+
+        if (signIn.status !== "complete" && !signIn.createdSessionId) {
+          setOtpStatus("error");
+          setFailedCode(code);
+          setOtpError(`Sign-in incomplete (${signIn.status ?? "unknown"}).`);
+          window.setTimeout(() => {
+            setOtpStatus("idle");
+          }, 700);
+          return;
+        }
       } else {
         if (!signUp) return;
         const res = await signUp.verifications.verifyEmailCode({ code });
-        if (res.error || signUp.status !== "complete") {
+        if (res.error) {
           setOtpStatus("error");
           setFailedCode(code);
           setOtpError(getErrorMessage(res.error, "Invalid or expired code."));
+          window.setTimeout(() => {
+            setOtpStatus("idle");
+          }, 700);
+          return;
+        }
+
+        if (signUp.status !== "complete" && !signUp.createdSessionId) {
+          setOtpStatus("error");
+          setFailedCode(code);
+          setOtpError(
+            signUp.status === "missing_requirements"
+              ? "Please go back and fill in all required fields (such as password)."
+              : `Sign-up incomplete (${signUp.status ?? "unknown"}).`,
+          );
           window.setTimeout(() => {
             setOtpStatus("idle");
           }, 700);
@@ -230,7 +284,10 @@ export function ClerkAuthFlow({
     setOtpError(null);
     setFailedCode(null);
     if (mode === "sign-in" && signIn) {
-      if (signIn.status === "needs_second_factor") {
+      if (
+        signIn.status === "needs_second_factor" ||
+        signIn.status === "needs_client_trust"
+      ) {
         await signIn.mfa.sendEmailCode();
       } else {
         await signIn.emailCode.sendCode({ emailAddress: email.trim() });
