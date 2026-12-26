@@ -291,7 +291,7 @@ export function createRandomizedBuildMap(seed: number): {
     perAgentCount[slot] += 1;
     plans[id] = {
       agentSlot: slot,
-      heroDelay: i * 0.015,
+      heroDelay: i * 0.035,
       scrollStagger: 0,
       spreadFrom: SPREAD_ORIGINS[Math.floor(rng() * SPREAD_ORIGINS.length)],
       bendX: (rng() - 0.5) * 26,
@@ -309,7 +309,7 @@ export function createRandomizedBuildMap(seed: number): {
       SPREAD_ORIGINS[Math.floor(rng() * SPREAD_ORIGINS.length)];
     plans[id] = {
       agentSlot: slot,
-      heroDelay: Math.min(0.62, 0.05 + queuePos * 0.13 + rng() * 0.035),
+      heroDelay: Math.min(0.62, 0.06 + queuePos * 0.13 + rng() * 0.035),
       scrollStagger: 0,
       spreadFrom,
       bendX: (rng() - 0.5) * 32,
@@ -326,7 +326,7 @@ export function createRandomizedBuildMap(seed: number): {
     plans[id] = {
       agentSlot: slot,
       heroDelay: 0,
-      scrollStagger: rng() * 0.09,
+      scrollStagger: rng() * 0.13,
       spreadFrom: SPREAD_ORIGINS[Math.floor(rng() * SPREAD_ORIGINS.length)],
       bendX: (rng() - 0.5) * 34,
       bendY: (rng() - 0.5) * 28,
@@ -411,7 +411,7 @@ interface BuildController {
   setReducedMotion: (reduced: boolean) => void;
   setSeed: (seed: number) => void;
   setHeroClock: (clock: number) => void;
-  recompute: (forceScrollCheck?: boolean) => void;
+  recompute: (forceScrollCheck?: boolean, nowMs?: number) => boolean;
   isAllBuilt: () => boolean;
 }
 
@@ -435,6 +435,7 @@ function createBuildStore(initialReducedMotion: boolean): BuildController {
   let buildSeed = 0;
   let buildMap = createRandomizedBuildMap(0);
   let lastViewportKey = "";
+  let lastScrollTickMs = 0;
 
   const parts = new Map<
     string,
@@ -442,6 +443,7 @@ function createBuildStore(initialReducedMotion: boolean): BuildController {
       el: HTMLElement | null;
       isHero: boolean;
       maxP: number;
+      targetP: number;
       listeners: Set<() => void>;
     }
   >();
@@ -482,8 +484,16 @@ function createBuildStore(initialReducedMotion: boolean): BuildController {
     });
   };
 
-  const recompute = (forceScrollCheck = false) => {
-    if (isReduced || allCompleted || typeof window === "undefined") return;
+  const recompute = (forceScrollCheck = false, nowMs?: number): boolean => {
+    if (isReduced || allCompleted || typeof window === "undefined") return false;
+
+    const now = nowMs ?? (typeof performance !== "undefined" ? performance.now() : Date.now());
+    const dtSec =
+      lastScrollTickMs > 0
+        ? Math.min(0.05, Math.max(0.008, (now - lastScrollTickMs) / 1000))
+        : 0.016;
+    lastScrollTickMs = now;
+    const maxScrollStep = 1.1 * dtSec;
 
     const vh = window.innerHeight || 800;
     const docHeight = document.documentElement?.scrollHeight || vh;
@@ -494,43 +504,58 @@ function createBuildStore(initialReducedMotion: boolean): BuildController {
 
     const remainingScroll = Math.max(0, docHeight - (scrollY + vh));
     let anyProgressChanged = false;
+    let hasScrollCatchup = false;
 
     parts.forEach((entry, id) => {
       if (entry.maxP >= 1) return;
       const plan = buildMap.plans[id] ?? FALLBACK_PLAN;
-      let raw = 0;
+      let nextMaxP = entry.maxP;
 
       if (entry.isHero) {
-        raw = clamp01((heroClock - plan.heroDelay) / 0.28);
+        const raw = clamp01((heroClock - plan.heroDelay) / 0.36);
+        const quantized = raw >= 0.985 ? 1 : Math.round(raw * 500) / 500;
+        nextMaxP = Math.max(entry.maxP, quantized);
       } else {
-        if (!scrollChanged) return;
-        const el = entry.el;
-        if (el) {
-          const rect = el.getBoundingClientRect();
-          const triggerY = rect.top + Math.min(rect.height * 0.25, 42);
-          const enterY = vh * (0.98 - plan.scrollStagger);
-          const finishY = vh * (0.4 + plan.scrollStagger * 0.4);
-          const scrollP = clamp01(
-            (enterY - triggerY) / Math.max(120, enterY - finishY),
-          );
+        if (scrollChanged) {
+          const el = entry.el;
+          if (el) {
+            const rect = el.getBoundingClientRect();
+            const triggerY = rect.top + Math.min(rect.height * 0.25, 42);
+            const enterY = vh * (0.98 - plan.scrollStagger);
+            const finishY = vh * (0.4 + plan.scrollStagger * 0.35);
+            const scrollP = clamp01(
+              (enterY - triggerY) / Math.max(120, enterY - finishY),
+            );
 
-          const bottomBoost =
-            remainingScroll <= 120 && rect.top < vh * 0.98
-              ? clamp01(1 - remainingScroll / 120)
-              : 0;
+            const bottomBoost =
+              remainingScroll <= 120 && rect.top < vh * 0.98
+                ? clamp01(1 - remainingScroll / 120)
+                : 0;
 
-          raw = Math.max(scrollP, bottomBoost);
-          if (remainingScroll <= 4 && rect.top < vh) {
-            raw = 1;
+            let raw = Math.max(scrollP, bottomBoost);
+            if (remainingScroll <= 4 && rect.top < vh) {
+              raw = 1;
+            }
+            entry.targetP = Math.max(entry.targetP, raw);
+          }
+        }
+
+        if (entry.targetP >= 1 && remainingScroll <= 4) {
+          nextMaxP = 1;
+        } else if (entry.targetP > entry.maxP) {
+          // Smoothly glide cursor progress toward scroll target (~0.9s full sweep per element)
+          const stepped = Math.min(entry.targetP, entry.maxP + maxScrollStep);
+          const quantized =
+            stepped >= 0.985 ? 1 : Math.round(stepped * 500) / 500;
+          nextMaxP = Math.max(entry.maxP, quantized);
+          if (nextMaxP < entry.targetP) {
+            hasScrollCatchup = true;
           }
         }
       }
 
-      const quantized =
-        raw >= 0.985 ? 1 : Math.round(raw * 500) / 500;
-      const latched = Math.max(entry.maxP, quantized);
-      if (latched !== entry.maxP) {
-        entry.maxP = latched;
+      if (nextMaxP !== entry.maxP) {
+        entry.maxP = nextMaxP;
         anyProgressChanged = true;
       }
     });
@@ -547,6 +572,8 @@ function createBuildStore(initialReducedMotion: boolean): BuildController {
       }
       emitChanged();
     }
+
+    return hasScrollCatchup;
   };
 
   return {
@@ -555,7 +582,9 @@ function createBuildStore(initialReducedMotion: boolean): BuildController {
       const listeners = existing?.listeners ?? new Set<() => void>();
       const maxP =
         isReduced || allCompleted ? 1 : (existing?.maxP ?? 0);
-      parts.set(id, { el, isHero, maxP, listeners });
+      const targetP =
+        isReduced || allCompleted ? 1 : (existing?.targetP ?? 0);
+      parts.set(id, { el, isHero, maxP, targetP, listeners });
       if (maxP >= 1) {
         snapshots.set(id, DONE_SNAPSHOT);
       } else if (!snapshots.has(id)) {
@@ -578,6 +607,7 @@ function createBuildStore(initialReducedMotion: boolean): BuildController {
           el: null,
           isHero: false,
           maxP: isReduced || allCompleted ? 1 : 0,
+          targetP: isReduced || allCompleted ? 1 : 0,
           listeners: new Set(),
         };
         parts.set(id, entry);
@@ -655,18 +685,18 @@ function useAgentBuildController(reducedMotion: boolean): BuildController {
     return () => window.cancelAnimationFrame(raf);
   }, [reducedMotion, store]);
 
-  // Single-pass 60-120fps Hero assembly (~850ms so Hero & DISPATCH settle briskly)
+  // Deliberate 60-120fps Hero assembly (~2.2s so cursor choreography is unhurried & clear)
   React.useEffect(() => {
     if (reducedMotion || typeof window === "undefined") return;
     let raf = 0;
     let start: number | null = null;
-    const duration = 850;
+    const duration = 2200;
 
     const tick = (now: number) => {
       if (start === null) start = now;
       const t = clamp01((now - start) / duration);
       store.setHeroClock(t);
-      store.recompute(false);
+      store.recompute(false, now);
       if (t < 1 && !store.isAllBuilt()) {
         raf = window.requestAnimationFrame(tick);
       }
@@ -676,11 +706,24 @@ function useAgentBuildController(reducedMotion: boolean): BuildController {
     return () => window.cancelAnimationFrame(raf);
   }, [reducedMotion, store]);
 
-  // Scroll & resize watcher with immediate RAF coalescing; self-removes when all built
+  // Scroll & resize watcher with smooth catch-up RAF; self-removes when all built
   React.useEffect(() => {
     if (reducedMotion || typeof window === "undefined") return;
 
     let rafId = 0;
+    const stepScroll = (now: number) => {
+      rafId = 0;
+      const needsMore = store.recompute(true, now);
+      if (store.isAllBuilt()) {
+        window.removeEventListener("scroll", schedule);
+        window.removeEventListener("resize", schedule);
+        return;
+      }
+      if (needsMore) {
+        rafId = window.requestAnimationFrame(stepScroll);
+      }
+    };
+
     const schedule = () => {
       if (store.isAllBuilt()) {
         window.removeEventListener("scroll", schedule);
@@ -688,14 +731,7 @@ function useAgentBuildController(reducedMotion: boolean): BuildController {
         return;
       }
       if (rafId !== 0) return;
-      rafId = window.requestAnimationFrame(() => {
-        rafId = 0;
-        store.recompute(true);
-        if (store.isAllBuilt()) {
-          window.removeEventListener("scroll", schedule);
-          window.removeEventListener("resize", schedule);
-        }
-      });
+      rafId = window.requestAnimationFrame(stepScroll);
     };
 
     schedule();
