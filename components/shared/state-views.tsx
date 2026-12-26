@@ -152,12 +152,12 @@ export function SuccessBanner({
     <div
       role="status"
       className={cn(
-        "flex items-start gap-3 rounded-xl border border-[var(--ww-success)]/40 bg-[var(--ww-success)]/10 p-4",
+        "ww-stagger-item flex items-start gap-3 rounded-xl border border-[var(--ww-success)]/40 bg-[var(--ww-success)]/10 p-4 shadow-[inset_0_1px_0_rgba(34,197,94,0.12)]",
         className,
       )}
     >
       <CheckCircle2
-        className="mt-0.5 h-4 w-4 shrink-0 text-[#4ade80]"
+        className="ww-peak-pop mt-0.5 h-4 w-4 shrink-0 text-[#4ade80]"
         aria-hidden="true"
       />
       <div className="space-y-0.5">

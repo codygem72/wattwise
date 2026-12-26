@@ -94,11 +94,17 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               key={toast.id}
               role="status"
               className={cn(
-                "pointer-events-auto flex items-start gap-3 rounded-xl border bg-[var(--ww-surface-elevated)] p-4 shadow-lg",
+                "ww-toast-arc-enter pointer-events-auto flex items-start gap-3 rounded-xl border bg-[var(--ww-surface-elevated)] p-4 shadow-[0_14px_34px_-10px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.06)]",
                 style.border,
               )}
             >
-              <span className="mt-0.5 shrink-0" title={style.label}>
+              <span
+                className={cn(
+                  "mt-0.5 shrink-0",
+                  tone === "success" && "ww-peak-pop",
+                )}
+                title={style.label}
+              >
                 {style.icon}
               </span>
               <div className="min-w-0 flex-1 space-y-0.5">

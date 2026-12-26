@@ -9,11 +9,12 @@ export interface MetricCardProps {
   caption?: string;
   icon?: React.ReactNode;
   badge?: React.ReactNode;
+  staggerIndex?: number;
   className?: string;
 }
 
 /**
- * Summary metric card using tabular numerals for kWh, currency, and counts.
+ * Summary metric card using tabular numerals, layered depth, and subtle follow-through hover.
  */
 export function MetricCard({
   label,
@@ -22,17 +23,29 @@ export function MetricCard({
   caption,
   icon,
   badge,
+  staggerIndex,
   className,
 }: MetricCardProps) {
   return (
-    <Card className={cn("h-full", className)}>
+    <Card
+      style={
+        staggerIndex !== undefined
+          ? ({ "--stagger-index": staggerIndex } as React.CSSProperties)
+          : undefined
+      }
+      className={cn(
+        "group h-full transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:border-[var(--ww-accent)]/45",
+        staggerIndex !== undefined && "ww-stagger-item",
+        className,
+      )}
+    >
       <CardContent className="p-5">
         <div className="flex items-start justify-between gap-3">
           <p className="text-xs font-medium uppercase tracking-wider text-[var(--ww-text-muted)]">
             {label}
           </p>
           {icon ? (
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--ww-surface-elevated)] text-[var(--ww-accent)]">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--ww-surface-elevated)] text-[var(--ww-accent)] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] transition-transform duration-200 delay-[35ms] ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:scale-105 group-hover:-rotate-3">
               {icon}
             </span>
           ) : null}

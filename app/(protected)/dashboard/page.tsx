@@ -173,6 +173,7 @@ export default async function DashboardPage() {
           className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
         >
           <MetricCard
+            staggerIndex={0}
             label="Latest consumption"
             value={
               latest
@@ -188,6 +189,7 @@ export default async function DashboardPage() {
             icon={<Zap className="h-4 w-4" aria-hidden="true" />}
           />
           <MetricCard
+            staggerIndex={1}
             label="Latest bill amount"
             value={
               latest
@@ -203,6 +205,7 @@ export default async function DashboardPage() {
             icon={<Receipt className="h-4 w-4" aria-hidden="true" />}
           />
           <MetricCard
+            staggerIndex={2}
             label="Daily average"
             value={
               summary.weightedDailyAverageKwh !== null
@@ -219,6 +222,7 @@ export default async function DashboardPage() {
             icon={<Activity className="h-4 w-4" aria-hidden="true" />}
           />
           <MetricCard
+            staggerIndex={3}
             label="Detected anomalies"
             value={String(openAnomaliesCount)}
             caption={

@@ -5,6 +5,43 @@ import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+let lastPointerOrigin = "50% 50%";
+const originListeners = new Set<() => void>();
+let pointerHookInstalled = false;
+
+function ensurePointerOriginListener() {
+  if (pointerHookInstalled || typeof window === "undefined") return;
+  pointerHookInstalled = true;
+  window.addEventListener(
+    "pointerdown",
+    (event) => {
+      const vw = Math.max(1, window.innerWidth);
+      const vh = Math.max(1, window.innerHeight);
+      const xPct = Math.round((event.clientX / vw) * 100);
+      const yPct = Math.round((event.clientY / vh) * 100);
+      lastPointerOrigin = `${xPct}% ${yPct}%`;
+      originListeners.forEach((cb) => cb());
+    },
+    { passive: true },
+  );
+}
+
+function subscribePointerOrigin(cb: () => void) {
+  ensurePointerOriginListener();
+  originListeners.add(cb);
+  return () => {
+    originListeners.delete(cb);
+  };
+}
+
+function getPointerOriginSnapshot() {
+  return lastPointerOrigin;
+}
+
+function getServerPointerOriginSnapshot() {
+  return "50% 50%";
+}
+
 export interface DialogProps {
   open: boolean;
   onClose: () => void;
@@ -28,6 +65,11 @@ export function Dialog({
   const titleId = React.useId();
   const descriptionId = React.useId();
   const closeButtonRef = React.useRef<HTMLButtonElement>(null);
+  const transformOrigin = React.useSyncExternalStore(
+    subscribePointerOrigin,
+    getPointerOriginSnapshot,
+    getServerPointerOriginSnapshot,
+  );
 
   React.useEffect(() => {
     if (!open) return;
@@ -54,7 +96,7 @@ export function Dialog({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div
-        className="fixed inset-0 bg-black/70 backdrop-blur-xs"
+        className="ww-backdrop-enter fixed inset-0 bg-black/70 backdrop-blur-xs"
         aria-hidden="true"
         onClick={onClose}
       />
@@ -63,8 +105,9 @@ export function Dialog({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
+        style={{ transformOrigin }}
         className={cn(
-          "relative z-10 w-full max-w-md rounded-xl border border-[var(--border)] bg-[var(--ww-surface)] p-6 shadow-xl",
+          "ww-dialog-enter relative z-10 w-full max-w-md rounded-xl border border-[var(--border)] bg-[var(--ww-surface)] p-6 shadow-[0_20px_50px_-12px_rgba(0,0,0,0.7),inset_0_1px_0_rgba(255,255,255,0.06)]",
           className,
         )}
       >

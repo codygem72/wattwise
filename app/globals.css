@@ -79,6 +79,143 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* Tactile motion system (under 300ms, slow-in/slow-out, reduced-motion safe) */
+@keyframes ww-origin-ripple {
+  0% {
+    transform: translate(-50%, -50%) scale(0.15);
+    opacity: 0.42;
+  }
+  70% {
+    transform: translate(-50%, -50%) scale(1.1);
+    opacity: 0.14;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.35);
+    opacity: 0;
+  }
+}
+
+@keyframes ww-dialog-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.92, 0.96) translateY(8px);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.015, 0.99) translateY(-1px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1, 1) translateY(0);
+  }
+}
+
+@keyframes ww-backdrop-in {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes ww-toast-arc-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(20px, 18px, 0) scale(0.93);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(-3px, -2px, 0) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ww-stagger-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ww-peak-pop {
+  0% {
+    transform: scale(0.75);
+  }
+  60% {
+    transform: scale(1.16);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes ww-drawer-spring {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px) scaleY(0.96);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(2px) scaleY(1.01);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scaleY(1);
+  }
+}
+
+.ww-origin-ripple {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.42) 0%,
+    rgba(255, 255, 255, 0.08) 60%,
+    transparent 75%
+  );
+  animation: ww-origin-ripple 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.ww-dialog-enter {
+  animation: ww-dialog-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ww-backdrop-enter {
+  animation: ww-backdrop-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ww-toast-arc-enter {
+  animation: ww-toast-arc-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ww-stagger-item {
+  animation: ww-stagger-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--stagger-index, 0) * 40ms);
+}
+
+.ww-peak-pop {
+  animation: ww-peak-pop 260ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.ww-drawer-enter {
+  transform-origin: top center;
+  animation: ww-drawer-spring 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ww-rubber-scroll {
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

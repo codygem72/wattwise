@@ -114,9 +114,9 @@ export function AppShell({
             onClick={onNavigate}
             aria-current={isActive ? "page" : undefined}
             className={cn(
-              "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
+              "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-120 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
               isActive
-                ? "border border-[var(--border)] bg-[var(--ww-surface-elevated)] text-[var(--ww-accent)]"
+                ? "border border-[var(--border)] bg-[var(--ww-surface-elevated)] text-[var(--ww-accent)] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
                 : "text-[var(--ww-text-muted)] hover:bg-[var(--ww-surface-elevated)] hover:text-[var(--ww-text)]",
             )}
           >
@@ -153,7 +153,7 @@ export function AppShell({
               </span>
             </Link>
           </div>
-          <div className="flex-1 overflow-y-auto px-3 py-4">
+          <div className="ww-rubber-scroll flex-1 overflow-y-auto px-3 py-4">
             {renderNavList()}
           </div>
           <div className="border-t border-[var(--border)] p-4">
@@ -251,7 +251,7 @@ export function AppShell({
           {mobileNavOpen ? (
             <div
               id="mobile-navigation"
-              className="border-b border-[var(--border)] bg-[var(--ww-surface)] px-4 py-3 lg:hidden"
+              className="ww-drawer-enter ww-rubber-scroll max-h-[75vh] overflow-y-auto border-b border-[var(--border)] bg-[var(--ww-surface)] px-4 py-3 lg:hidden"
             >
               {renderNavList(() => setMobileNavOpen(false))}
             </div>
