@@ -50,7 +50,7 @@ export default async function SignupPage() {
         href="/"
         className="mb-6 flex items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
       >
-        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EF233C] text-white shadow-[0_2px_12px_rgba(239,35,60,0.35)]">
+        <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border)] bg-[#08090B] text-[#CDF22B]">
           <Zap className="h-5 w-5" aria-hidden="true" />
         </span>
         <span className="text-xl font-semibold tracking-tight text-[var(--ww-text)]">

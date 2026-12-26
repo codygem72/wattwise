@@ -34,7 +34,7 @@ function writeThemeCookie(theme: WattWiseTheme) {
 }
 
 function readInitialTheme(): WattWiseTheme {
-  if (typeof window === "undefined") return "dark";
+  if (typeof window === "undefined") return "light";
   try {
     const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
     if (stored === "dark" || stored === "light") return stored;
@@ -43,7 +43,7 @@ function readInitialTheme(): WattWiseTheme {
   }
   const fromDom = document.documentElement.dataset.theme;
   if (fromDom === "dark" || fromDom === "light") return fromDom;
-  return "dark";
+  return "light";
 }
 
 const themeListeners = new Set<() => void>();
@@ -150,8 +150,8 @@ function triggerSplashDroplets(
   overlay.style.cssText =
     "position:fixed;inset:0;pointer-events:none;z-index:2147483647;overflow:hidden;";
 
-  const primaryColor = nextTheme === "dark" ? "#050506" : "#FAF8F3";
-  const accentColor = "#EF233C";
+  const primaryColor = nextTheme === "dark" ? "#08090B" : "#FAF8F3";
+  const accentColor = "#CDF22B";
 
   // Central neon-lime splash ring
   const ring = document.createElement("span");
@@ -354,7 +354,7 @@ function transitionThemeWithInkWipe(
 
 export function ThemeProvider({
   children,
-  initialTheme = "dark",
+  initialTheme = "light",
 }: {
   children: React.ReactNode;
   initialTheme?: WattWiseTheme;
@@ -400,12 +400,12 @@ export function useTheme(): ThemeContextValue {
   const ctx = React.useContext(ThemeContext);
   if (ctx) return ctx;
   return {
-    theme: "dark",
+    theme: "light",
     setTheme: (next) => applyThemeToDocument(next),
     toggleTheme: () => {
       if (typeof document === "undefined") return;
       const current =
-        document.documentElement.dataset.theme === "light" ? "light" : "dark";
+        document.documentElement.dataset.theme === "dark" ? "dark" : "light";
       applyThemeToDocument(current === "light" ? "dark" : "light");
     },
   };
@@ -438,7 +438,7 @@ export function ThemeToggle({
         className={cn(
           "flex h-6 w-6 items-center justify-center rounded-full shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]",
           isDark
-            ? "translate-x-6 bg-[#EF233C] text-white"
+            ? "translate-x-6 bg-[#CDF22B] text-[#08090B]"
             : "translate-x-0 bg-[#FFFFFF] text-[#08090B]",
         )}
       >
@@ -462,16 +462,16 @@ export function ThemeSelector() {
     swatches: [string, string, string];
   }> = [
     {
-      id: "dark",
-      label: "Dark · Noir & Crimson",
-      description: "Obsidian noir canvas (#050506), crisp white ink, crimson accent (#EF233C).",
-      swatches: ["#050506", "#EF233C", "#F5F5F7"],
-    },
-    {
       id: "light",
       label: "Light · Soft Ivory",
-      description: "Soft ivory canvas (#FAF8F3), midnight black ink, crimson accent (#EF233C).",
-      swatches: ["#FAF8F3", "#08090B", "#EF233C"],
+      description: "Soft ivory canvas (#FAF8F3), midnight black ink, neon lime green.",
+      swatches: ["#FAF8F3", "#08090B", "#CDF22B"],
+    },
+    {
+      id: "dark",
+      label: "Dark · Midnight Black",
+      description: "Midnight black canvas (#08090B), soft ivory ink, neon lime green.",
+      swatches: ["#08090B", "#FAF8F3", "#CDF22B"],
     },
   ];
 

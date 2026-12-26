@@ -118,7 +118,7 @@ export function AppShell({
             className={cn(
               "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-120 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
               isActive
-                ? "border border-[#EF233C]/40 bg-[var(--primary)] font-semibold text-[var(--primary-foreground)] shadow-[0_2px_10px_rgba(239,35,60,0.22)]"
+                ? "border border-[#08090B]/15 bg-[var(--primary)] font-semibold text-[var(--primary-foreground)] shadow-sm"
                 : "text-[var(--ww-text-muted)] hover:bg-[var(--ww-surface-elevated)] hover:text-[var(--ww-text)]",
             )}
           >
@@ -147,7 +147,7 @@ export function AppShell({
               href={userEmail ? "/dashboard" : "/"}
               className="flex items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#EF233C] text-white shadow-[0_2px_10px_rgba(239,35,60,0.35)]">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border)] bg-[#08090B] text-[#CDF22B]">
                 <Zap className="h-4 w-4" aria-hidden="true" />
               </span>
               <span className="text-base font-semibold tracking-tight text-[var(--ww-text)]">

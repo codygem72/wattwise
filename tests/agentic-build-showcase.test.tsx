@@ -13,7 +13,7 @@ afterEach(() => {
 });
 
 describe("NoirAgenticLanding", () => {
-  it("renders Noir & Crimson hero, interactive layer inspector, matrix filters, and Go live HUD", () => {
+  it("renders Soft Ivory hero, interactive layer inspector, matrix filters, and no bottom audio bar", () => {
     render(<NoirAgenticLanding isAuthenticated={false} />);
 
     expect(screen.getByText("Power, decoded.")).toBeTruthy();
@@ -21,19 +21,16 @@ describe("NoirAgenticLanding", () => {
     expect(
       screen.getByText("WattWise — 6-Layer Energy Intelligence Stack"),
     ).toBeTruthy();
+    expect(screen.queryByText(/tap for sound/i)).toBeNull();
 
     // Clicking a layer tab updates the inspected panel
     fireEvent.click(screen.getByRole("tab", { name: "L4: Anomaly Rules" }));
     expect(
       screen.getByText("Explainable Spike, Baseline & Missing-Cycle Alerts"),
     ).toBeTruthy();
-
-    // Clicking Go live completes all 64 build layers immediately
-    fireEvent.click(screen.getByRole("button", { name: /go live/i }));
-    expect(screen.getByText("64 / 64")).toBeTruthy();
   });
 
-  it("shows completed state immediately under prefers-reduced-motion", () => {
+  it("shows completed state immediately without cursor overlay under prefers-reduced-motion", () => {
     Object.defineProperty(window, "matchMedia", {
       configurable: true,
       value: (query: string) => ({
@@ -50,7 +47,8 @@ describe("NoirAgenticLanding", () => {
 
     render(<NoirAgenticLanding isAuthenticated userEmail="user@example.com" />);
 
-    expect(screen.getByText("64 / 64")).toBeTruthy();
+    expect(screen.getByText("100% built")).toBeTruthy();
+    expect(screen.queryByText("547 × 61")).toBeNull();
     expect(screen.getByRole("link", { name: /open workspace/i })).toBeTruthy();
   });
 });

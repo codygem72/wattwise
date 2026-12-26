@@ -2,56 +2,15 @@
 @import "tw-animate-css";
 
 :root,
-[data-theme="dark"] {
-  --ww-bg: #050506;
-  --ww-surface: #0b0c0f;
-  --ww-surface-elevated: #12141a;
-  --ww-surface-hover: #191c24;
-  --ww-lime: #ef233c;
-  --ww-lime-hover: #dc2626;
-  --ww-accent: #ef233c;
-  --ww-accent-secondary: #ff4d6d;
-  --ww-text: #f5f5f7;
-  --ww-text-muted: #8a8f98;
-  --ww-border: #1e2028;
-  --ww-success: #22c55e;
-  --ww-warning: #f59e0b;
-  --ww-critical: #ef233c;
-  --ww-success-text: #4ade80;
-  --ww-warning-text: #fbbf24;
-  --ww-critical-text: #fb7185;
-
-  --background: var(--ww-bg);
-  --foreground: var(--ww-text);
-  --card: var(--ww-surface);
-  --card-foreground: var(--ww-text);
-  --popover: var(--ww-surface-elevated);
-  --popover-foreground: var(--ww-text);
-  --primary: var(--ww-accent);
-  --primary-foreground: #ffffff;
-  --secondary: var(--ww-surface-elevated);
-  --secondary-foreground: var(--ww-text);
-  --muted: var(--ww-surface-elevated);
-  --muted-foreground: var(--ww-text-muted);
-  --accent: var(--ww-surface-elevated);
-  --accent-foreground: var(--ww-text);
-  --destructive: var(--ww-critical);
-  --destructive-foreground: #ffffff;
-  --border: var(--ww-border);
-  --input: var(--ww-border);
-  --ring: var(--ww-accent);
-  --radius: 0.75rem;
-}
-
 [data-theme="light"] {
   --ww-bg: #faf8f3;
   --ww-surface: #ffffff;
   --ww-surface-elevated: #f2efe7;
   --ww-surface-hover: #e7e2d5;
-  --ww-lime: #ef233c;
-  --ww-lime-hover: #d91e36;
-  --ww-accent: #d91e36;
-  --ww-accent-secondary: #ef233c;
+  --ww-lime: #cdf22b;
+  --ww-lime-hover: #bee618;
+  --ww-accent: #3d5700;
+  --ww-accent-secondary: #15803d;
   --ww-text: #08090b;
   --ww-text-muted: #555760;
   --ww-border: #dcd8cc;
@@ -69,7 +28,7 @@
   --popover: var(--ww-surface);
   --popover-foreground: var(--ww-text);
   --primary: var(--ww-lime);
-  --primary-foreground: #ffffff;
+  --primary-foreground: #08090b;
   --secondary: var(--ww-surface-elevated);
   --secondary-foreground: var(--ww-text);
   --muted: var(--ww-surface-elevated);
@@ -80,7 +39,48 @@
   --destructive-foreground: #ffffff;
   --border: var(--ww-border);
   --input: var(--ww-border);
-  --ring: var(--ww-accent);
+  --ring: #08090b;
+  --radius: 0.75rem;
+}
+
+[data-theme="dark"] {
+  --ww-bg: #08090b;
+  --ww-surface: #101216;
+  --ww-surface-elevated: #181b22;
+  --ww-surface-hover: #222630;
+  --ww-lime: #cdf22b;
+  --ww-lime-hover: #daf852;
+  --ww-accent: #cdf22b;
+  --ww-accent-secondary: #daf852;
+  --ww-text: #faf8f3;
+  --ww-text-muted: #a8a59e;
+  --ww-border: #262932;
+  --ww-success: #22c55e;
+  --ww-warning: #f59e0b;
+  --ww-critical: #ef4444;
+  --ww-success-text: #4ade80;
+  --ww-warning-text: #fbbf24;
+  --ww-critical-text: #f87171;
+
+  --background: var(--ww-bg);
+  --foreground: var(--ww-text);
+  --card: var(--ww-surface);
+  --card-foreground: var(--ww-text);
+  --popover: var(--ww-surface-elevated);
+  --popover-foreground: var(--ww-text);
+  --primary: var(--ww-lime);
+  --primary-foreground: #08090b;
+  --secondary: var(--ww-surface-elevated);
+  --secondary-foreground: var(--ww-text);
+  --muted: var(--ww-surface-elevated);
+  --muted-foreground: var(--ww-text-muted);
+  --accent: var(--ww-surface-elevated);
+  --accent-foreground: var(--ww-text);
+  --destructive: var(--ww-critical);
+  --destructive-foreground: #ffffff;
+  --border: var(--ww-border);
+  --input: var(--ww-border);
+  --ring: var(--ww-lime);
 }
 
 @theme inline {
@@ -417,8 +417,8 @@ tr[data-collapsing="true"] > td > * {
 }
 
 .cl-formButtonPrimary {
-  background-color: var(--ww-accent) !important;
-  color: #ffffff !important;
+  background-color: var(--ww-lime) !important;
+  color: #08090b !important;
   font-weight: 600 !important;
 }
 

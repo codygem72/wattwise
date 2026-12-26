@@ -8,9 +8,9 @@ import {
 } from "@/components/theme/theme-provider";
 
 describe("ThemeProvider, ThemeToggle, and ThemeSelector", () => {
-  it("defaults to dark (Noir & Crimson) and toggles cleanly to light (soft ivory)", () => {
+  it("defaults to light (soft ivory) and toggles cleanly to dark (midnight black)", () => {
     window.localStorage.removeItem(THEME_STORAGE_KEY);
-    document.documentElement.dataset.theme = "dark";
+    document.documentElement.dataset.theme = "light";
 
     render(
       <ThemeProvider>
@@ -19,24 +19,24 @@ describe("ThemeProvider, ThemeToggle, and ThemeSelector", () => {
       </ThemeProvider>,
     );
 
-    expect(document.documentElement.dataset.theme).toBe("dark");
-
-    const toggle = screen.getByRole("button", { name: "Switch to light theme" });
-    fireEvent.click(toggle);
-
     expect(document.documentElement.dataset.theme).toBe("light");
-    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("light");
 
-    const darkRadio = screen.getByRole("radio", { name: /Dark · Noir & Crimson/i });
-    fireEvent.click(darkRadio);
+    const toggle = screen.getByRole("button", { name: "Switch to dark theme" });
+    fireEvent.click(toggle);
 
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
+
+    const lightRadio = screen.getByRole("radio", { name: /Light · Soft Ivory/i });
+    fireEvent.click(lightRadio);
+
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("light");
   });
 
   it("invokes View Transitions ink-wipe animation when document.startViewTransition is supported", () => {
-    window.localStorage.setItem(THEME_STORAGE_KEY, "dark");
-    document.documentElement.dataset.theme = "dark";
+    window.localStorage.setItem(THEME_STORAGE_KEY, "light");
+    document.documentElement.dataset.theme = "light";
 
     const animateSpy = vi.fn();
     Object.defineProperty(document.documentElement, "animate", {
@@ -59,15 +59,15 @@ describe("ThemeProvider, ThemeToggle, and ThemeSelector", () => {
       </ThemeProvider>,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Switch to light theme" }));
-
-    expect(startViewTransition).toHaveBeenCalledTimes(1);
-    expect(document.documentElement.dataset.theme).toBe("light");
-
-    // Instant second click back to dark while transition is running
     fireEvent.click(screen.getByRole("button", { name: "Switch to dark theme" }));
 
-    expect(startViewTransition).toHaveBeenCalledTimes(2);
+    expect(startViewTransition).toHaveBeenCalledTimes(1);
     expect(document.documentElement.dataset.theme).toBe("dark");
+
+    // Instant second click back to light while transition is running
+    fireEvent.click(screen.getByRole("button", { name: "Switch to light theme" }));
+
+    expect(startViewTransition).toHaveBeenCalledTimes(2);
+    expect(document.documentElement.dataset.theme).toBe("light");
   });
 });

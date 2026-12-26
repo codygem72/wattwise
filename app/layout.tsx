@@ -46,7 +46,7 @@ export default async function RootLayout({
   const cookieStore = await cookies();
   const cookieTheme = cookieStore.get("wattwise-theme")?.value;
   const initialTheme: WattWiseTheme =
-    cookieTheme === "light" ? "light" : "dark";
+    cookieTheme === "dark" ? "dark" : "light";
 
   return (
     <html
