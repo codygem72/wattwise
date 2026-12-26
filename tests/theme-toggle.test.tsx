@@ -131,9 +131,9 @@ describe("ThemeProvider, ThemeToggle, and ThemeSelector", () => {
       Array<{ maskImage?: string }>,
       { duration?: number; pseudoElement?: string },
     ];
-    expect(keyframes[0]?.maskImage).toContain("feTurbulence");
-    expect(keyframes[0]?.maskImage).toContain("feDisplacementMap");
-    expect(timing.duration).toBe(1320);
+    expect(keyframes[0]?.maskImage).toContain("data:image/svg+xml");
+    expect(keyframes[0]?.maskImage).not.toContain("feTurbulence");
+    expect(timing.duration).toBe(920);
     expect(timing.pseudoElement).toBe("::view-transition-new(root)");
 
     // Instant second click back to light while transition is running

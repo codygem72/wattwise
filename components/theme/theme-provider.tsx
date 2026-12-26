@@ -153,31 +153,78 @@ function commitTheme(
   themeListeners.forEach((listener) => listener());
 }
 
-// Fluid fractal marbled-ink diffusion mask matching watercolor/ink spread from toggle origin
-const FLUID_INK_MASK_SVG = [
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800">',
-  "<defs>",
-  '<radialGradient id="inkGrad" cx="50%" cy="50%" r="50%">',
-  '<stop offset="0%" stop-color="#000" stop-opacity="1"/>',
-  '<stop offset="52%" stop-color="#000" stop-opacity="1"/>',
-  '<stop offset="86%" stop-color="#000" stop-opacity="0"/>',
-  '<stop offset="100%" stop-color="#000" stop-opacity="0"/>',
-  "</radialGradient>",
-  '<filter id="inkSpread" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">',
-  '<feTurbulence type="fractalNoise" baseFrequency="0.015" numOctaves="5" seed="14" result="noise"/>',
-  '<feDisplacementMap in="SourceGraphic" in2="noise" scale="185" xChannelSelector="R" yChannelSelector="G" result="warped"/>',
-  '<feComponentTransfer in="warped">',
-  '<feFuncA type="linear" slope="5.5" intercept="-1.3"/>',
-  "</feComponentTransfer>",
-  "</filter>",
-  "</defs>",
-  '<circle cx="400" cy="400" r="320" fill="url(#inkGrad)" filter="url(#inkSpread)"/>',
-  // Guaranteed solid core (145/800 = 0.181 radius ratio) so full expansion leaves zero transparent corners
-  '<circle cx="400" cy="400" r="145" fill="#000"/>',
-  "</svg>",
-].join("");
+// Pre-computed pure-vector marbled-ink SVG mask (zero CPU filter/feTurbulence lag at 120fps)
+function buildFluidInkMaskSvg(): string {
+  const cx = 300;
+  const cy = 300;
+  const count = 96;
+  const pts: Array<{ x: number; y: number }> = [];
 
-const FLUID_INK_MASK_DATA_URL = `url("data:image/svg+xml;utf8,${encodeURIComponent(FLUID_INK_MASK_SVG)}")`;
+  for (let i = 0; i < count; i += 1) {
+    const theta = (i / count) * Math.PI * 2;
+    const r =
+      208 +
+      24 * Math.sin(3 * theta + 0.5) +
+      18 * Math.cos(5 * theta - 1.1) +
+      14 * Math.sin(8 * theta + 2.3) +
+      10 * Math.cos(13 * theta - 0.7) +
+      7 * Math.sin(19 * theta + 1.9) +
+      4 * Math.cos(29 * theta - 0.4);
+    const swirl =
+      0.11 * Math.sin(4 * theta - 0.8) + 0.05 * Math.cos(9 * theta + 1.4);
+    const angle = theta + swirl;
+    pts.push({
+      x: cx + r * Math.cos(angle),
+      y: cy + r * Math.sin(angle),
+    });
+  }
+
+  // Smooth closed Catmull-Rom -> cubic Bezier path for fluid ink edges
+  const segs: string[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const p0 = pts[(i - 1 + count) % count];
+    const p1 = pts[i];
+    const p2 = pts[(i + 1) % count];
+    const p3 = pts[(i + 2) % count];
+    if (i === 0) {
+      segs.push(`M${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`);
+    }
+    const c1x = p1.x + (p2.x - p0.x) / 6;
+    const c1y = p1.y + (p2.y - p0.y) / 6;
+    const c2x = p2.x - (p3.x - p1.x) / 6;
+    const c2y = p2.y - (p3.y - p1.y) / 6;
+    segs.push(
+      `C${c1x.toFixed(1)} ${c1y.toFixed(1)},${c2x.toFixed(1)} ${c2y.toFixed(1)},${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`,
+    );
+  }
+  segs.push("Z");
+
+  // Scattered organic ink islands & tendrils ahead of the main fluid front
+  const satellites: string[] = [];
+  for (let i = 0; i < 24; i += 1) {
+    const a = (i / 24) * Math.PI * 2 + (i % 3) * 0.17;
+    const dist = 232 + ((i * 37) % 52);
+    const sx = cx + dist * Math.cos(a);
+    const sy = cy + dist * Math.sin(a);
+    const rx = 5 + ((i * 13) % 10);
+    const ry = 3 + ((i * 7) % 5);
+    const deg = ((a * 180) / Math.PI + (i % 2 === 0 ? 22 : -18)).toFixed(0);
+    satellites.push(
+      `<ellipse cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" rx="${rx}" ry="${ry}" transform="rotate(${deg} ${sx.toFixed(1)} ${sy.toFixed(1)})"/>`,
+    );
+  }
+
+  return [
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600">',
+    '<g fill="#000">',
+    `<path d="${segs.join("")}"/>`,
+    '<circle cx="300" cy="300" r="176"/>',
+    ...satellites,
+    "</g></svg>",
+  ].join("");
+}
+
+const FLUID_INK_MASK_DATA_URL = `url("data:image/svg+xml;utf8,${encodeURIComponent(buildFluidInkMaskSvg())}")`;
 
 function getInkOrigin(originEl?: HTMLElement | null): {
   x: number;
@@ -376,9 +423,9 @@ function transitionThemeWithInkWipe(
     const transition = doc.startViewTransition(apply);
     activeViewTransition = transition;
 
-    // Core radius in SVG viewBox is 145/800 = 0.18125 of mask size -> scale 6.4x covers all corners solidly
-    const startSize = 20;
-    const endSize = Math.ceil(radius * 6.4);
+    // Solid core radius is 176/600 = 0.293 of mask size -> scale 3.6x covers all corners smoothly
+    const startSize = 24;
+    const endSize = Math.ceil(radius * 3.6);
     const startX = (x - startSize / 2).toFixed(1);
     const startY = (y - startSize / 2).toFixed(1);
     const endX = (x - endSize / 2).toFixed(1);
@@ -401,8 +448,8 @@ function transitionThemeWithInkWipe(
             },
           ],
           {
-            duration: 1320,
-            easing: "cubic-bezier(0.24, 0.76, 0.3, 1)",
+            duration: 920,
+            easing: "cubic-bezier(0.22, 0.84, 0.32, 1)",
             pseudoElement: "::view-transition-new(root)",
           },
         );
