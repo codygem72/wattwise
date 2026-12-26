@@ -828,8 +828,17 @@ function AgentBuildable({
 
   React.useEffect(() => {
     const cleanup = controller.registerElement(id, ref.current, isHero);
-    controller.recompute(true);
-    return cleanup;
+    if (typeof window === "undefined" || typeof window.requestAnimationFrame !== "function") {
+      controller.recompute(true);
+      return cleanup;
+    }
+    const raf = window.requestAnimationFrame(() => {
+      controller.recompute(true);
+    });
+    return () => {
+      window.cancelAnimationFrame(raf);
+      cleanup();
+    };
   }, [controller, id, isHero]);
 
   const subscribePart = React.useCallback(
@@ -1003,17 +1012,38 @@ export function NoirAgenticLanding({
   >("All");
   const [copiedUrl, setCopiedUrl] = React.useState(false);
 
-  // Prevent reload hash-jump flicker (#matrix -> #about) and keep URL clean
+  // Always restart landing animation cleanly from the top About/Hero section on reload
   React.useEffect(() => {
     if (typeof window === "undefined") return;
+    const prevRestoration =
+      "scrollRestoration" in window.history
+        ? window.history.scrollRestoration
+        : null;
+    if ("scrollRestoration" in window.history) {
+      window.history.scrollRestoration = "manual";
+    }
     if (window.location.hash) {
       window.history.replaceState(
         null,
         "",
         window.location.pathname + window.location.search,
       );
-      window.scrollTo({ top: 0, behavior: "auto" });
     }
+    window.scrollTo({ top: 0, behavior: "instant" });
+
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        window.scrollTo({ top: 0, behavior: "instant" });
+      }
+    };
+    window.addEventListener("pageshow", onPageShow);
+
+    return () => {
+      window.removeEventListener("pageshow", onPageShow);
+      if (prevRestoration && "scrollRestoration" in window.history) {
+        window.history.scrollRestoration = prevRestoration;
+      }
+    };
   }, []);
 
   const smoothScrollRafRef = React.useRef<number>(0);

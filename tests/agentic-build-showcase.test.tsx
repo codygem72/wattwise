@@ -250,4 +250,25 @@ describe("NoirAgenticLanding", () => {
     // Max scroll is 2500 - 900 = 1600, never overshoots past bottom
     expect(calls[calls.length - 1]?.top).toBe(1600);
   });
+
+  it("disables browser scroll restoration and resets to top Hero on reload", () => {
+    const scrollToSpy = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => {});
+    Object.defineProperty(window.history, "scrollRestoration", {
+      configurable: true,
+      writable: true,
+      value: "auto",
+    });
+
+    const { unmount } = render(<NoirAgenticLanding isAuthenticated={false} />);
+
+    expect(window.history.scrollRestoration).toBe("manual");
+    expect(scrollToSpy).toHaveBeenCalledWith({
+      top: 0,
+      behavior: "instant",
+    });
+
+    unmount();
+  });
 });
