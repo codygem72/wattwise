@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { LogOut } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { Button, type ButtonProps } from "@/components/ui/button";
 
 interface ClerkGlobal {
@@ -19,6 +20,7 @@ export function SignOutButton({
   size = "sm",
   className,
 }: SignOutButtonProps) {
+  const router = useRouter();
   const [signingOut, setSigningOut] = React.useState(false);
 
   const handleSignOut = async () => {
@@ -38,7 +40,7 @@ export function SignOutButton({
     try {
       await fetch("/auth/signout", { method: "POST", credentials: "include" });
     } finally {
-      window.location.href = "/login";
+      router.replace("/login");
     }
   };
 
