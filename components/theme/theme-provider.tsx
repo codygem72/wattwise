@@ -2,17 +2,48 @@
 
 import * as React from "react";
 import { flushSync } from "react-dom";
-import { Moon, Sun } from "lucide-react";
+import { Clock, Moon, Sun } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export type WattWiseTheme = "light" | "dark";
+export type WattWiseThemePreference = "auto" | WattWiseTheme;
 
 export const THEME_STORAGE_KEY = "wattwise-theme";
+export const THEME_PREFERENCE_STORAGE_KEY = "wattwise-theme-mode";
+export const DAYLIGHT_START_HOUR = 6;
+export const DAYLIGHT_END_HOUR = 18;
+
+/**
+ * Resolves theme from local wall-clock time:
+ * - 06:00 through 17:59 -> Soft Ivory light theme
+ * - 18:00 through 05:59 -> Midnight Black dark theme
+ */
+export function getTimeBasedTheme(date: Date = new Date()): WattWiseTheme {
+  const hour = date.getHours();
+  return hour >= DAYLIGHT_START_HOUR && hour < DAYLIGHT_END_HOUR
+    ? "light"
+    : "dark";
+}
+
+export function getMsUntilNextThemeBoundary(date: Date = new Date()): number {
+  const next = new Date(date.getTime());
+  const hour = date.getHours();
+  if (hour < DAYLIGHT_START_HOUR) {
+    next.setHours(DAYLIGHT_START_HOUR, 0, 0, 50);
+  } else if (hour < DAYLIGHT_END_HOUR) {
+    next.setHours(DAYLIGHT_END_HOUR, 0, 0, 50);
+  } else {
+    next.setDate(next.getDate() + 1);
+    next.setHours(DAYLIGHT_START_HOUR, 0, 0, 50);
+  }
+  return Math.max(1000, next.getTime() - date.getTime());
+}
 
 interface ThemeContextValue {
   theme: WattWiseTheme;
+  themePreference: WattWiseThemePreference;
   setTheme: (
-    theme: WattWiseTheme,
+    preference: WattWiseThemePreference,
     originEl?: HTMLElement | null,
   ) => void;
   toggleTheme: (originEl?: HTMLElement | null) => void;
@@ -20,30 +51,66 @@ interface ThemeContextValue {
 
 const ThemeContext = React.createContext<ThemeContextValue | null>(null);
 
-function applyThemeToDocument(theme: WattWiseTheme) {
+function applyThemeToDocument(
+  theme: WattWiseTheme,
+  preference: WattWiseThemePreference = "auto",
+) {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
   root.dataset.theme = theme;
+  root.dataset.themeMode = preference;
   root.classList.toggle("dark", theme === "dark");
   root.classList.toggle("light", theme === "light");
 }
 
-function writeThemeCookie(theme: WattWiseTheme) {
+function writeThemeCookies(
+  theme: WattWiseTheme,
+  preference: WattWiseThemePreference,
+) {
   if (typeof document === "undefined") return;
   document.cookie = `${THEME_STORAGE_KEY}=${theme}; path=/; max-age=31536000; samesite=lax`;
+  document.cookie = `${THEME_PREFERENCE_STORAGE_KEY}=${preference}; path=/; max-age=31536000; samesite=lax`;
+}
+
+function readThemePreference(): WattWiseThemePreference {
+  if (typeof window === "undefined") return "auto";
+  try {
+    const stored = window.localStorage.getItem(THEME_PREFERENCE_STORAGE_KEY);
+    if (stored === "auto" || stored === "light" || stored === "dark") {
+      return stored;
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  const fromDom = document.documentElement.dataset.themeMode;
+  if (fromDom === "auto" || fromDom === "light" || fromDom === "dark") {
+    return fromDom;
+  }
+  return "auto";
+}
+
+function resolveThemeFromPreference(
+  preference: WattWiseThemePreference,
+  now: Date = new Date(),
+): WattWiseTheme {
+  if (preference === "light" || preference === "dark") return preference;
+  return getTimeBasedTheme(now);
 }
 
 function readInitialTheme(): WattWiseTheme {
   if (typeof window === "undefined") return "light";
-  try {
-    const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
-    if (stored === "dark" || stored === "light") return stored;
-  } catch {
-    // Ignore storage access errors
+  const pref = readThemePreference();
+  return resolveThemeFromPreference(pref);
+}
+
+function readAppliedTheme(): WattWiseTheme {
+  if (typeof document !== "undefined") {
+    const domTheme = document.documentElement.dataset.theme;
+    if (domTheme === "light" || domTheme === "dark") {
+      return domTheme;
+    }
   }
-  const fromDom = document.documentElement.dataset.theme;
-  if (fromDom === "dark" || fromDom === "light") return fromDom;
-  return "light";
+  return readInitialTheme();
 }
 
 const themeListeners = new Set<() => void>();
@@ -56,8 +123,11 @@ function subscribeTheme(listener: () => void): () => void {
     };
   }
   const onStorage = (event: StorageEvent) => {
-    if (event.key === THEME_STORAGE_KEY) {
-      applyThemeToDocument(readInitialTheme());
+    if (
+      event.key === THEME_STORAGE_KEY ||
+      event.key === THEME_PREFERENCE_STORAGE_KEY
+    ) {
+      applyThemeToDocument(readInitialTheme(), readThemePreference());
       listener();
     }
   };
@@ -68,11 +138,15 @@ function subscribeTheme(listener: () => void): () => void {
   };
 }
 
-function commitTheme(nextTheme: WattWiseTheme) {
-  applyThemeToDocument(nextTheme);
-  writeThemeCookie(nextTheme);
+function commitTheme(
+  nextTheme: WattWiseTheme,
+  nextPreference: WattWiseThemePreference,
+) {
+  applyThemeToDocument(nextTheme, nextPreference);
+  writeThemeCookies(nextTheme, nextPreference);
   try {
     window.localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
+    window.localStorage.setItem(THEME_PREFERENCE_STORAGE_KEY, nextPreference);
   } catch {
     // Ignore storage access errors
   }
@@ -222,16 +296,21 @@ let pendingFallbackTimer = 0;
 
 function transitionThemeWithInkWipe(
   nextTheme: WattWiseTheme,
+  nextPreference: WattWiseThemePreference,
   originEl?: HTMLElement | null,
 ) {
   if (typeof document === "undefined") {
-    commitTheme(nextTheme);
+    commitTheme(nextTheme, nextPreference);
     return;
   }
 
-  const current = pendingTheme ?? readInitialTheme();
-  if (current === nextTheme && pendingTheme === null) {
-    commitTheme(nextTheme);
+  const current = pendingTheme ?? readAppliedTheme();
+  if (
+    current === nextTheme &&
+    pendingTheme === null &&
+    readThemePreference() === nextPreference
+  ) {
+    commitTheme(nextTheme, nextPreference);
     return;
   }
   pendingTheme = nextTheme;
@@ -254,7 +333,7 @@ function transitionThemeWithInkWipe(
 
   if (prefersReduced) {
     pendingTheme = null;
-    commitTheme(nextTheme);
+    commitTheme(nextTheme, nextPreference);
     return;
   }
 
@@ -263,7 +342,7 @@ function transitionThemeWithInkWipe(
   if (!doc.startViewTransition) {
     triggerSplashDroplets(x, y, nextTheme);
     pendingTheme = null;
-    commitTheme(nextTheme);
+    commitTheme(nextTheme, nextPreference);
     return;
   }
 
@@ -281,7 +360,7 @@ function transitionThemeWithInkWipe(
   pendingFallbackTimer = window.setTimeout(() => {
     if (seq === transitionSeq && pendingTheme === nextTheme) {
       pendingTheme = null;
-      commitTheme(nextTheme);
+      commitTheme(nextTheme, nextPreference);
     }
   }, 90);
 
@@ -294,10 +373,10 @@ function transitionThemeWithInkWipe(
       pendingTheme = null;
       try {
         flushSync(() => {
-          commitTheme(nextTheme);
+          commitTheme(nextTheme, nextPreference);
         });
       } catch {
-        commitTheme(nextTheme);
+        commitTheme(nextTheme, nextPreference);
       }
     };
 
@@ -338,7 +417,7 @@ function transitionThemeWithInkWipe(
       .catch(() => {
         if (seq === transitionSeq && pendingTheme === nextTheme) {
           pendingTheme = null;
-          commitTheme(nextTheme);
+          commitTheme(nextTheme, nextPreference);
         }
       })
       .finally(() => {
@@ -348,47 +427,98 @@ function transitionThemeWithInkWipe(
       });
   } catch {
     pendingTheme = null;
-    commitTheme(nextTheme);
+    commitTheme(nextTheme, nextPreference);
   }
 }
 
 export function ThemeProvider({
   children,
   initialTheme = "light",
+  initialPreference = "auto",
 }: {
   children: React.ReactNode;
   initialTheme?: WattWiseTheme;
+  initialPreference?: WattWiseThemePreference;
 }) {
-  const getServerSnapshot = React.useCallback(
+  const getThemeServerSnapshot = React.useCallback(
     () => initialTheme,
     [initialTheme],
+  );
+  const getPrefServerSnapshot = React.useCallback(
+    () => initialPreference,
+    [initialPreference],
   );
   const theme = React.useSyncExternalStore(
     subscribeTheme,
     readInitialTheme,
-    getServerSnapshot,
+    getThemeServerSnapshot,
+  );
+  const themePreference = React.useSyncExternalStore(
+    subscribeTheme,
+    readThemePreference,
+    getPrefServerSnapshot,
   );
 
   React.useEffect(() => {
-    applyThemeToDocument(theme);
-    writeThemeCookie(theme);
-  }, [theme]);
+    applyThemeToDocument(theme, themePreference);
+    writeThemeCookies(theme, themePreference);
+  }, [theme, themePreference]);
+
+  // Automatically switch at 06:00 AM / 06:00 PM boundaries and on tab focus when in "auto" mode
+  React.useEffect(() => {
+    if (themePreference !== "auto" || typeof window === "undefined") return;
+
+    let timer = 0;
+    const syncToClock = () => {
+      const expected = getTimeBasedTheme(new Date());
+      if (expected !== readAppliedTheme()) {
+        transitionThemeWithInkWipe(expected, "auto");
+      }
+      window.clearTimeout(timer);
+      timer = window.setTimeout(
+        syncToClock,
+        getMsUntilNextThemeBoundary(new Date()),
+      );
+    };
+
+    const onVisible = () => {
+      if (document.visibilityState === "visible") {
+        syncToClock();
+      }
+    };
+
+    timer = window.setTimeout(
+      syncToClock,
+      getMsUntilNextThemeBoundary(new Date()),
+    );
+    document.addEventListener("visibilitychange", onVisible);
+
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [themePreference]);
 
   const setTheme = React.useCallback(
-    (nextTheme: WattWiseTheme, originEl?: HTMLElement | null) => {
-      transitionThemeWithInkWipe(nextTheme, originEl);
+    (
+      nextPreference: WattWiseThemePreference,
+      originEl?: HTMLElement | null,
+    ) => {
+      const nextTheme = resolveThemeFromPreference(nextPreference);
+      transitionThemeWithInkWipe(nextTheme, nextPreference, originEl);
     },
     [],
   );
 
   const toggleTheme = React.useCallback((originEl?: HTMLElement | null) => {
     const current = pendingTheme ?? readInitialTheme();
-    transitionThemeWithInkWipe(current === "light" ? "dark" : "light", originEl);
+    const nextTheme: WattWiseTheme = current === "light" ? "dark" : "light";
+    transitionThemeWithInkWipe(nextTheme, nextTheme, originEl);
   }, []);
 
   const value = React.useMemo(
-    () => ({ theme, setTheme, toggleTheme }),
-    [theme, setTheme, toggleTheme],
+    () => ({ theme, themePreference, setTheme, toggleTheme }),
+    [theme, themePreference, setTheme, toggleTheme],
   );
 
   return (
@@ -401,12 +531,15 @@ export function useTheme(): ThemeContextValue {
   if (ctx) return ctx;
   return {
     theme: "light",
-    setTheme: (next) => applyThemeToDocument(next),
+    themePreference: "auto",
+    setTheme: (next) =>
+      applyThemeToDocument(resolveThemeFromPreference(next), next),
     toggleTheme: () => {
       if (typeof document === "undefined") return;
       const current =
         document.documentElement.dataset.theme === "dark" ? "dark" : "light";
-      applyThemeToDocument(current === "light" ? "dark" : "light");
+      const next: WattWiseTheme = current === "light" ? "dark" : "light";
+      applyThemeToDocument(next, next);
     },
   };
 }
@@ -416,8 +549,9 @@ export function ThemeToggle({
 }: {
   className?: string;
 }) {
-  const { theme, toggleTheme } = useTheme();
+  const { theme, themePreference, toggleTheme } = useTheme();
   const isDark = theme === "dark";
+  const modeHint = themePreference === "auto" ? " · Auto by time" : "";
 
   return (
     <button
@@ -426,8 +560,8 @@ export function ThemeToggle({
       aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
       title={
         isDark
-          ? "Switch to light theme (Soft Ivory)"
-          : "Switch to dark theme (Midnight Black)"
+          ? `Switch to light theme (Soft Ivory${modeHint})`
+          : `Switch to dark theme (Midnight Black${modeHint})`
       }
       className={cn(
         "relative inline-flex h-8 w-14 shrink-0 items-center rounded-full border border-[var(--border)] bg-[var(--ww-surface-elevated)] p-0.5 transition-colors duration-200 hover:bg-[var(--ww-surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
@@ -453,14 +587,22 @@ export function ThemeToggle({
 }
 
 export function ThemeSelector() {
-  const { theme, setTheme } = useTheme();
+  const { theme, themePreference, setTheme } = useTheme();
 
   const options: Array<{
-    id: WattWiseTheme;
+    id: WattWiseThemePreference;
     label: string;
     description: string;
     swatches: [string, string, string];
+    isAuto?: boolean;
   }> = [
+    {
+      id: "auto",
+      label: "Auto · Time of day",
+      description: `Soft Ivory (6 AM – 6 PM) and Midnight Black (6 PM – 6 AM). Currently ${theme === "dark" ? "Dark" : "Light"}.`,
+      swatches: ["#FAF8F3", "#CDF22B", "#08090B"],
+      isAuto: true,
+    },
     {
       id: "light",
       label: "Light · Soft Ivory",
@@ -479,10 +621,10 @@ export function ThemeSelector() {
     <div
       role="radiogroup"
       aria-label="Theme preference"
-      className="grid gap-3 sm:grid-cols-2"
+      className="grid gap-3 sm:grid-cols-3"
     >
       {options.map((opt) => {
-        const selected = theme === opt.id;
+        const selected = themePreference === opt.id;
         return (
           <button
             key={opt.id}
@@ -497,9 +639,12 @@ export function ThemeSelector() {
                 : "border-[var(--border)] bg-[var(--ww-surface)] hover:bg-[var(--ww-surface-hover)]",
             )}
           >
-            <div className="flex w-full items-center justify-between">
-              <span className="text-sm font-semibold text-[var(--ww-text)]">
-                {opt.label}
+            <div className="flex w-full items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--ww-text)]">
+                {opt.isAuto ? (
+                  <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                ) : null}
+                <span>{opt.label}</span>
               </span>
               <span className="flex items-center gap-1" aria-hidden="true">
                 {opt.swatches.map((hex) => (

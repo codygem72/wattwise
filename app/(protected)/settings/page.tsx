@@ -59,7 +59,8 @@ export default async function SettingsPage() {
           <CardHeader>
             <CardTitle>Appearance</CardTitle>
             <CardDescription>
-              Switch between Soft Ivory (light) and Midnight Black (dark) mode.
+              Automatically follows your local time of day (Soft Ivory 6 AM – 6
+              PM, Midnight Black 6 PM – 6 AM), or select a manual theme.
             </CardDescription>
           </CardHeader>
           <CardContent>
