@@ -133,7 +133,7 @@ describe("ThemeProvider, ThemeToggle, and ThemeSelector", () => {
     ];
     expect(keyframes[0]?.maskImage).toMatch(/^url\("data:image\/(svg\+xml|png)/);
     expect(keyframes[0]?.maskImage).not.toContain("feTurbulence");
-    expect(timing.duration).toBe(780);
+    expect(timing.duration).toBe(1550);
     expect(timing.pseudoElement).toBe("::view-transition-new(root)");
 
     // Instant second click back to light while transition is running
