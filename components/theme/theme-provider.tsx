@@ -376,8 +376,8 @@ function triggerSplashDroplets(
       { transform: "scale(32)", opacity: 0 },
     ],
     {
-      duration: 1400,
-      easing: "cubic-bezier(0.22, 0.86, 0.34, 1)",
+      duration: 720,
+      easing: "cubic-bezier(0.22, 1, 0.36, 1)",
       fill: "forwards",
     },
   );
@@ -409,8 +409,8 @@ function triggerSplashDroplets(
         },
       ],
       {
-        duration: 1300 + (i % 3) * 100,
-        easing: "cubic-bezier(0.22, 0.86, 0.34, 1)",
+        duration: 680 + (i % 3) * 50,
+        easing: "cubic-bezier(0.22, 1, 0.36, 1)",
         fill: "forwards",
       },
     );
@@ -419,7 +419,7 @@ function triggerSplashDroplets(
   document.body.appendChild(overlay);
   window.setTimeout(() => {
     overlay.remove();
-  }, 1600);
+  }, 850);
 }
 
 let activeViewTransition: {
@@ -523,7 +523,7 @@ function transitionThemeWithInkWipe(
     activeViewTransition = transition;
 
     // Solid core radius is 176/600 = 0.293 of mask size -> scale 3.6x covers all corners smoothly
-    const startSize = 24;
+    const startSize = 48;
     const endSize = Math.ceil(radius * 3.6);
     const startX = (x - startSize / 2).toFixed(1);
     const startY = (y - startSize / 2).toFixed(1);
@@ -548,8 +548,8 @@ function transitionThemeWithInkWipe(
             },
           ],
           {
-            duration: 1550,
-            easing: "cubic-bezier(0.22, 0.78, 0.3, 1)",
+            duration: 780,
+            easing: "cubic-bezier(0.22, 1, 0.36, 1)",
             pseudoElement: "::view-transition-new(root)",
           },
         );
@@ -715,13 +715,13 @@ export function ThemeToggle({
           : `Switch to dark theme (Midnight Black${modeHint})`
       }
       className={cn(
-        "relative inline-flex h-8 w-14 shrink-0 items-center rounded-full border border-[var(--border)] bg-[var(--ww-surface-elevated)] p-0.5 transition-colors duration-500 hover:bg-[var(--ww-surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
+        "relative inline-flex h-8 w-14 shrink-0 items-center rounded-full border border-[var(--border)] bg-[var(--ww-surface-elevated)] p-0.5 transition-colors duration-300 hover:bg-[var(--ww-surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
         className,
       )}
     >
       <span
         className={cn(
-          "flex h-6 w-6 items-center justify-center rounded-full shadow-sm transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)]",
+          "flex h-6 w-6 items-center justify-center rounded-full shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]",
           isDark
             ? "translate-x-6 bg-[#CDF22B] text-[#08090B]"
             : "translate-x-0 bg-[#FFFFFF] text-[#08090B]",
