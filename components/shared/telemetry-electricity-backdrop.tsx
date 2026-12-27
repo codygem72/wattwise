@@ -1,16 +1,77 @@
+"use client";
+
 import * as React from "react";
 
 /**
  * Minimal ambient electricity backdrop: two hairline stepped bus traces,
- * terminal node dots, subtle lightning glyphs, and slow GPU current pulses.
+ * terminal node dots, subtle lightning glyphs, slow GPU current pulses,
+ * and a soft pointer-following radial glow.
  * Purely decorative, pointer-events-none, and reduced-motion safe.
  */
 export function TelemetryElectricityBackdrop() {
+  const containerRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (
+      typeof window.matchMedia === "function" &&
+      (window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+        window.matchMedia("(pointer: coarse)").matches)
+    ) {
+      return;
+    }
+
+    let rafId = 0;
+    let latestX = 0;
+    let latestY = 0;
+
+    const flush = () => {
+      rafId = 0;
+      const el = containerRef.current;
+      if (!el) return;
+      el.style.setProperty("--ww-px", `${latestX}px`);
+      el.style.setProperty("--ww-py", `${latestY}px`);
+      el.style.setProperty("--ww-p-opacity", "1");
+    };
+
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType === "touch") return;
+      latestX = e.clientX;
+      latestY = e.clientY;
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(flush);
+      }
+    };
+
+    const onLeave = () => {
+      containerRef.current?.style.setProperty("--ww-p-opacity", "0");
+    };
+
+    window.addEventListener("pointermove", onMove, { passive: true });
+    document.addEventListener("pointerleave", onLeave);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("pointermove", onMove);
+      document.removeEventListener("pointerleave", onLeave);
+    };
+  }, []);
+
   return (
     <div
+      ref={containerRef}
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden select-none"
     >
+      {/* Subtle pointer-following electrical aura */}
+      <div
+        className="absolute inset-0 transition-opacity duration-500"
+        style={{
+          opacity: "var(--ww-p-opacity, 0)",
+          background:
+            "radial-gradient(420px circle at var(--ww-px, 50%) var(--ww-py, 30%), var(--ww-aura-primary), transparent 72%)",
+        }}
+      />
+
       <svg
         viewBox="0 0 1440 900"
         preserveAspectRatio="xMidYMid slice"

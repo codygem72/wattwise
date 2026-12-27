@@ -1860,6 +1860,7 @@ export function NoirAgenticLanding({
                   badge: "INGESTION",
                   title: "Verified Bill Ledger",
                   desc: "Hybrid PDF/image extraction and manual billing entry gated by human review.",
+                  layerId: "L1",
                 },
                 {
                   id: "hero-card-2",
@@ -1867,6 +1868,7 @@ export function NoirAgenticLanding({
                   badge: "ANALYTICS",
                   title: "Normalized Baseline",
                   desc: "Deterministic daily kWh trends and explicit multi-currency cost summaries.",
+                  layerId: "L3",
                 },
                 {
                   id: "hero-card-3",
@@ -1874,6 +1876,7 @@ export function NoirAgenticLanding({
                   badge: "FORECAST",
                   title: "Sub-Second Tariff Sim",
                   desc: "Progressive slab estimation and multi-day projection confidence bands.",
+                  layerId: "L5",
                 },
               ].map((item) => (
                 <AgentBuildable
@@ -1885,9 +1888,14 @@ export function NoirAgenticLanding({
                   dimH={106}
                 >
                   {({ p }) => (
-                    <div
+                    <button
+                      type="button"
                       onPointerMove={handleBlockPointerMove}
-                      className="ww-interactive-block group rounded-lg border border-[var(--border)] bg-[var(--ww-surface)] p-4 shadow-sm"
+                      onClick={() => {
+                        setActiveLayerId(item.layerId);
+                        handleSmoothNav("engine");
+                      }}
+                      className="ww-interactive-block group w-full rounded-lg border border-[var(--border)] bg-[var(--ww-surface)] p-4 text-left shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                     >
                       <div className="flex items-center justify-between font-mono text-[11px]">
                         <span className="text-[var(--ww-text-muted)] transition-colors group-hover:text-[var(--ww-accent)]">
@@ -1899,14 +1907,19 @@ export function NoirAgenticLanding({
                             showCaret={false}
                           />
                         </span>
-                        <span className="rounded border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-2 py-0.5 text-[10px] uppercase tracking-wider text-[var(--ww-text-muted)] transition-colors group-hover:border-[#CDF22B]/60 group-hover:text-[var(--ww-text)]">
-                          <TypedBuildText
-                            text={item.badge}
-                            progress={p}
-                            start={0.26}
-                            end={0.62}
-                            showCaret={false}
-                          />
+                        <span className="flex items-center gap-2">
+                          <span className="font-mono text-[10px] text-[var(--ww-accent)] opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100">
+                            Inspect →
+                          </span>
+                          <span className="rounded border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-2 py-0.5 text-[10px] uppercase tracking-wider text-[var(--ww-text-muted)] transition-colors group-hover:border-[#CDF22B]/60 group-hover:text-[var(--ww-text)]">
+                            <TypedBuildText
+                              text={item.badge}
+                              progress={p}
+                              start={0.26}
+                              end={0.62}
+                              showCaret={false}
+                            />
+                          </span>
                         </span>
                       </div>
                       <h2 className="mt-1.5 text-sm font-semibold text-[var(--ww-text)]">
@@ -1925,7 +1938,7 @@ export function NoirAgenticLanding({
                           end={0.96}
                         />
                       </p>
-                    </div>
+                    </button>
                   )}
                 </AgentBuildable>
               ))}
@@ -2306,7 +2319,7 @@ export function NoirAgenticLanding({
                     role="tablist"
                     aria-label="Architecture layers"
                   >
-                    {ENGINE_LAYERS.map((layer) => {
+                    {ENGINE_LAYERS.map((layer, idx) => {
                       const active = layer.id === selectedLayer.id;
                       return (
                         <button
@@ -2315,6 +2328,22 @@ export function NoirAgenticLanding({
                           role="tab"
                           aria-selected={active}
                           onClick={() => setActiveLayerId(layer.id)}
+                          onKeyDown={(e) => {
+                            if (e.key === "ArrowRight") {
+                              e.preventDefault();
+                              const next =
+                                ENGINE_LAYERS[(idx + 1) % ENGINE_LAYERS.length];
+                              setActiveLayerId(next.id);
+                            } else if (e.key === "ArrowLeft") {
+                              e.preventDefault();
+                              const prev =
+                                ENGINE_LAYERS[
+                                  (idx - 1 + ENGINE_LAYERS.length) %
+                                    ENGINE_LAYERS.length
+                                ];
+                              setActiveLayerId(prev.id);
+                            }
+                          }}
                           className={cn(
                             "rounded-md border px-3 py-1.5 font-mono text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
                             active
@@ -2369,9 +2398,26 @@ export function NoirAgenticLanding({
                       showCaret={false}
                     />
                   </p>
-                  <span className="mt-4 inline-block rounded border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-2.5 py-1 font-mono text-[11px] text-[var(--ww-text-muted)]">
-                    {selectedLayer.tag}
-                  </span>
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-block rounded border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-2.5 py-1 font-mono text-[11px] text-[var(--ww-text-muted)]">
+                      {selectedLayer.tag}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const curIdx = ENGINE_LAYERS.findIndex(
+                          (l) => l.id === selectedLayer.id,
+                        );
+                        const next =
+                          ENGINE_LAYERS[(curIdx + 1) % ENGINE_LAYERS.length];
+                        setActiveLayerId(next.id);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-2.5 py-1 font-mono text-[11px] text-[var(--ww-text-muted)] transition-colors hover:border-[#CDF22B]/60 hover:text-[var(--ww-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                    >
+                      <span>Next layer</span>
+                      <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  </div>
 
                   <div className="mt-5 overflow-hidden rounded-lg border border-[var(--border)] bg-[#08090B]">
                     <LazyImage
