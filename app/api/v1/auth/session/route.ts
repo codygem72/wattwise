@@ -10,6 +10,7 @@ import { getAuthenticatedApiContext } from "@/lib/auth/session";
 export async function GET(request: NextRequest) {
   const auth = await getAuthenticatedApiContext(request, {
     allowApiKey: false,
+    lightweight: true,
   });
   if (!auth.ok) {
     return auth.response;

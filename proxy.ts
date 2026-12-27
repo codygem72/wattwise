@@ -28,13 +28,30 @@ const clerkHandler = clerkMiddleware(async (auth, request) => {
 });
 
 export async function proxy(request: NextRequest, event: unknown) {
-  const { pathname, search } = request.nextUrl;
+  const { pathname, search, searchParams } = request.nextUrl;
   const protectedRoute = isProtectedRoute(pathname);
   const authRoute = isAuthRoute(pathname);
 
   // Skip Clerk middleware completely on public non-API pages (e.g. /) for instant CDN delivery
   if (!protectedRoute && !authRoute && !pathname.startsWith("/api/")) {
     return NextResponse.next();
+  }
+
+  // Serve unauthenticated visits to /login & /signup directly from Edge/cache without cold-starting Clerk auth()
+  if (authRoute) {
+    const cookieHeader = request.headers.get("cookie") ?? "";
+    const hasClerkCookie =
+      cookieHeader.includes("__session") ||
+      cookieHeader.includes("__clerk_handshake");
+    const hasClerkHandshakeParam =
+      searchParams.has("__clerk_handshake") ||
+      searchParams.has("__clerk_handshake_nonce") ||
+      searchParams.has("__clerk_db_jwt") ||
+      searchParams.has("__clerk_redirect_url");
+
+    if (!hasClerkCookie && !hasClerkHandshakeParam) {
+      return NextResponse.next();
+    }
   }
 
   if (!isClerkConfigured()) {

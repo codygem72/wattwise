@@ -167,4 +167,83 @@ describe("Clerk authentication and Third-Party Auth RLS migration", () => {
     expect(body).toEqual({ authenticated: true });
     expect(JSON.stringify(body)).not.toContain("user_secret_123");
   });
+
+  it("rejects malformed or masked CLERK_SECRET_KEY (e.g. bullet characters) with 503 AUTH_MISCONFIGURED without leaking secrets", async () => {
+    vi.doUnmock("@/lib/auth/clerk-config");
+    vi.doUnmock("@/lib/auth/session");
+    vi.doUnmock("@/lib/supabase/config");
+    vi.doUnmock("@/lib/supabase/server");
+    vi.doUnmock("@clerk/nextjs/server");
+    const prevSecret = process.env.CLERK_SECRET_KEY;
+    const prevPub = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
+    process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY =
+      "pk_test_bmV1dHJhbC1wYXJyb3QtNDMwMC5jbGVyay5hY2NvdW50cy5kZXYk";
+    process.env.CLERK_SECRET_KEY = "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022masked_secret";
+
+    try {
+      const { getClerkSecretConfigIssue } = await import(
+        "@/lib/auth/clerk-config"
+      );
+      const issue = getClerkSecretConfigIssue();
+      expect(issue?.code).toBe("invalid_format");
+      expect(issue?.message).not.toContain("masked_secret");
+      expect(issue?.message).not.toContain("\u2022\u2022");
+
+      const { getAuthenticatedApiContext } = await import("@/lib/auth/session");
+      const auth = await getAuthenticatedApiContext(
+        new NextRequest("http://localhost:3000/api/v1/auth/session"),
+        { allowApiKey: false, lightweight: true },
+      );
+
+      expect(auth.ok).toBe(false);
+      if (!auth.ok) {
+        expect(auth.response.status).toBe(503);
+        const body = (await auth.response.json()) as {
+          error?: { code?: string; message?: string };
+        };
+        expect(body.error?.code).toBe("AUTH_MISCONFIGURED");
+        expect(JSON.stringify(body)).not.toContain("masked_secret");
+      }
+    } finally {
+      process.env.CLERK_SECRET_KEY = prevSecret;
+      process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY = prevPub;
+    }
+  });
+
+  it("bypasses Clerk middleware on unauthenticated /login & /signup visits while still guarding /dashboard", async () => {
+    const clerkMiddlewareHandler = vi.fn(
+      () => new Response("middleware-ran", { status: 200 }),
+    );
+    vi.doMock("@/lib/auth/clerk-config", () => ({
+      isClerkConfigured: () => true,
+      isClerkPublicConfigured: () => true,
+    }));
+    vi.doMock("@clerk/nextjs/server", () => ({
+      auth: vi.fn(),
+      clerkMiddleware: () => clerkMiddlewareHandler,
+    }));
+
+    const { proxy } = await import("@/proxy");
+
+    // Clean /login without cookies skips Clerk middleware for instant static CDN delivery
+    const loginRes = await proxy(
+      new NextRequest("http://localhost:3000/login"),
+      {},
+    );
+    expect(loginRes.status).toBe(200);
+    expect(clerkMiddlewareHandler).not.toHaveBeenCalled();
+
+    // /login carrying __session or handshake still invokes Clerk middleware
+    await proxy(
+      new NextRequest("http://localhost:3000/login", {
+        headers: { cookie: "__session=abc" },
+      }),
+      {},
+    );
+    expect(clerkMiddlewareHandler).toHaveBeenCalledTimes(1);
+
+    // Protected route always invokes Clerk middleware
+    await proxy(new NextRequest("http://localhost:3000/dashboard"), {});
+    expect(clerkMiddlewareHandler).toHaveBeenCalledTimes(2);
+  });
 });

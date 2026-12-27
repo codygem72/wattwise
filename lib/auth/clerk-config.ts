@@ -27,6 +27,54 @@ export function getClerkFrontendApiOrigin(): string | null {
   }
 }
 
+export interface ClerkSecretConfigIssue {
+  code: "missing" | "invalid_format";
+  message: string;
+}
+
+/**
+ * Validates that CLERK_SECRET_KEY contains only printable ASCII ByteString characters
+ * (rejecting masked dashboard placeholders such as '•') and carries a standard sk_ prefix.
+ * Never logs or echoes secret contents.
+ */
+export function getClerkSecretConfigIssue(): ClerkSecretConfigIssue | null {
+  if (typeof window !== "undefined") {
+    return null;
+  }
+
+  const secretKey = getServerEnv().CLERK_SECRET_KEY;
+  if (!secretKey) {
+    return {
+      code: "missing",
+      message: "CLERK_SECRET_KEY is not configured.",
+    };
+  }
+
+  for (let i = 0; i < secretKey.length; i += 1) {
+    const code = secretKey.charCodeAt(i);
+    if (code <= 0x20 || code >= 0x7f) {
+      return {
+        code: "invalid_format",
+        message:
+          "CLERK_SECRET_KEY contains non-ASCII or masked placeholder characters. Paste the full unmasked sk_test_ or sk_live_ key.",
+      };
+    }
+  }
+
+  if (
+    (!secretKey.startsWith("sk_test_") && !secretKey.startsWith("sk_live_")) ||
+    secretKey.length < 20
+  ) {
+    return {
+      code: "invalid_format",
+      message:
+        "CLERK_SECRET_KEY must be a full unmasked key starting with sk_test_ or sk_live_.",
+    };
+  }
+
+  return null;
+}
+
 export function isClerkConfigured(): boolean {
   if (typeof window !== "undefined") {
     return isClerkPublicConfigured();

@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useAuth, useUser } from "@clerk/nextjs";
-import { ArrowRight, ArrowUpRight, Check, Copy } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check, Copy, Loader2 } from "lucide-react";
 import { useClerkAvailable } from "@/components/theme/clerk-themed-provider";
 import { LazyImage } from "@/components/shared/lazy-image";
 import { HolographicTelemetryCard } from "@/components/landing/holographic-telemetry-card";
@@ -1122,11 +1122,42 @@ function ClerkSessionSync({
 
   React.useEffect(() => {
     if (!isLoaded) return;
+    if (!isSignedIn) {
+      onResolve({ isAuth: false, email: null });
+      return;
+    }
+
+    let cancelled = false;
     const email =
       user?.primaryEmailAddress?.emailAddress ??
       user?.emailAddresses?.[0]?.emailAddress ??
       null;
-    onResolve({ isAuth: Boolean(isSignedIn), email });
+
+    // Confirm server session cookie is valid before rewriting DISPATCH -> DASHBOARD
+    // so stale or unverified browser sessions navigate directly to /login instead of
+    // wasting a round-trip through /dashboard -> 307 -> /login.
+    void fetch("/api/v1/auth/session", {
+      method: "GET",
+      credentials: "include",
+      cache: "no-store",
+    })
+      .then(async (res) => {
+        if (!res.ok) return false;
+        const data = (await res.json()) as { authenticated?: boolean };
+        return Boolean(data.authenticated);
+      })
+      .catch(() => false)
+      .then((serverAuthenticated) => {
+        if (cancelled) return;
+        onResolve({
+          isAuth: serverAuthenticated,
+          email: serverAuthenticated ? email : null,
+        });
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [isLoaded, isSignedIn, user, onResolve]);
 
   return null;
@@ -1141,9 +1172,37 @@ export function NoirAgenticLanding({
     isAuth: boolean;
     email: string | null;
   } | null>(null);
+  const [pendingNavKey, setPendingNavKey] = React.useState<string | null>(null);
 
   const isAuthenticated = clientAuth ? clientAuth.isAuth : initialAuth;
   const userEmail = clientAuth ? clientAuth.email : initialEmail;
+
+  const markNavPending = React.useCallback(
+    (key: string, event: React.MouseEvent<HTMLAnchorElement>) => {
+      if (
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey ||
+        event.button !== 0
+      ) {
+        return;
+      }
+      setPendingNavKey(key);
+    },
+    [],
+  );
+
+  React.useEffect(() => {
+    if (!pendingNavKey) return;
+    const timer = window.setTimeout(() => setPendingNavKey(null), 10000);
+    const clear = () => setPendingNavKey(null);
+    window.addEventListener("pageshow", clear);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pageshow", clear);
+    };
+  }, [pendingNavKey]);
 
   const reducedMotion = React.useSyncExternalStore(
     subscribeReducedMotion,
@@ -1416,18 +1475,32 @@ export function NoirAgenticLanding({
                 <div className="flex items-center gap-2">
                   <Link
                     href={isAuthenticated ? "/dashboard" : "/login"}
-                    className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-3 font-mono text-[11px] font-semibold tracking-wide text-[var(--ww-text)] underline decoration-[#CDF22B] decoration-2 underline-offset-4 transition-colors hover:bg-[var(--ww-surface-hover)]"
+                    prefetch={true}
+                    onClick={(e) => markNavPending("nav-cta", e)}
+                    aria-busy={pendingNavKey === "nav-cta"}
+                    className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-3 font-mono text-[11px] font-semibold tracking-wide text-[var(--ww-text)] underline decoration-[#CDF22B] decoration-2 underline-offset-4 transition-colors hover:bg-[var(--ww-surface-hover)]"
                   >
                     <span>
-                      <TypedBuildText
-                        text={isAuthenticated ? "DASHBOARD" : "DISPATCH"}
-                        progress={p}
-                        start={0.28}
-                        end={0.85}
-                        showCaret={false}
-                      />
+                      {pendingNavKey === "nav-cta" ? (
+                        "OPENING..."
+                      ) : (
+                        <TypedBuildText
+                          text={isAuthenticated ? "DASHBOARD" : "DISPATCH"}
+                          progress={p}
+                          start={0.28}
+                          end={0.85}
+                          showCaret={false}
+                        />
+                      )}
                     </span>
-                    <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                    {pendingNavKey === "nav-cta" ? (
+                      <Loader2
+                        className="h-3 w-3 animate-spin"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                    )}
                   </Link>
                   <ThemeToggle />
                 </div>
@@ -1540,20 +1613,36 @@ export function NoirAgenticLanding({
                   {({ p }) => (
                     <Link
                       href={isAuthenticated ? "/dashboard" : "/login"}
+                      prefetch={true}
+                      onClick={(e) => markNavPending("hero-cta", e)}
+                      aria-busy={pendingNavKey === "hero-cta"}
                       className="inline-flex h-10 items-center gap-2 rounded border border-[#08090B]/15 bg-[var(--primary)] px-5 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--primary-foreground)] shadow-sm transition-colors hover:bg-[var(--ww-lime-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                     >
                       <span>
-                        <TypedBuildText
-                          text={
-                            isAuthenticated ? "OPEN WORKSPACE" : "INITIATE ACCESS"
-                          }
-                          progress={p}
-                          start={0.25}
-                          end={0.9}
-                          showCaret={false}
-                        />
+                        {pendingNavKey === "hero-cta" ? (
+                          "OPENING..."
+                        ) : (
+                          <TypedBuildText
+                            text={
+                              isAuthenticated
+                                ? "OPEN WORKSPACE"
+                                : "INITIATE ACCESS"
+                            }
+                            progress={p}
+                            start={0.25}
+                            end={0.9}
+                            showCaret={false}
+                          />
+                        )}
                       </span>
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      {pendingNavKey === "hero-cta" ? (
+                        <Loader2
+                          className="h-3.5 w-3.5 animate-spin"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
                     </Link>
                   )}
                 </AgentBuildable>
@@ -2562,14 +2651,26 @@ export function NoirAgenticLanding({
                   </button>
                   <Link
                     href={isAuthenticated ? "/dashboard" : "/login"}
+                    prefetch={true}
+                    onClick={(e) => markNavPending("acc-cta", e)}
+                    aria-busy={pendingNavKey === "acc-cta"}
                     className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[var(--primary)] px-4 text-xs font-semibold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--ww-lime-hover)]"
                   >
                     <span>
-                      {isAuthenticated
-                        ? "Open Dashboard"
-                        : "Sign in to Workspace"}
+                      {pendingNavKey === "acc-cta"
+                        ? "Opening..."
+                        : isAuthenticated
+                          ? "Open Dashboard"
+                          : "Sign in to Workspace"}
                     </span>
-                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    {pendingNavKey === "acc-cta" ? (
+                      <Loader2
+                        className="h-3.5 w-3.5 animate-spin"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
                   </Link>
                 </div>
               )}

@@ -4,6 +4,7 @@ import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { redirect } from "next/navigation";
 import { apiErrorResponse } from "@/lib/api/error";
+import * as clerkConfig from "@/lib/auth/clerk-config";
 import { isClerkConfigured } from "@/lib/auth/clerk-config";
 import { registerVerifiedClientUser } from "@/lib/cache/reference-cache";
 import {
@@ -31,6 +32,7 @@ export interface AuthSessionResult {
 export interface ApiAuthOptions {
   allowApiKey?: boolean;
   requiredScope?: ApiKeyScope;
+  lightweight?: boolean;
 }
 
 export type AuthenticatedApiContext =
@@ -166,9 +168,16 @@ export const getCurrentUser = cache(async (): Promise<AuthSessionResult> => {
 
     const needsClerkProfileFetch = !cachedUser && !claimEmail;
 
+    const boundedCurrentUser = needsClerkProfileFetch
+      ? Promise.race([
+          currentUser().catch(() => null),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 650)),
+        ])
+      : Promise.resolve(null);
+
     const [clerkToken, fetchedClerkUser] = await Promise.all([
       clerkAuth.getToken().catch(() => null),
-      needsClerkProfileFetch ? currentUser().catch(() => null) : Promise.resolve(null),
+      boundedCurrentUser,
     ]);
 
     if (!clerkToken) {
@@ -345,6 +354,78 @@ export async function getAuthenticatedApiContext(
           ),
         };
       }
+    }
+  }
+
+  const secretIssue =
+    typeof clerkConfig.getClerkSecretConfigIssue === "function"
+      ? clerkConfig.getClerkSecretConfigIssue()
+      : null;
+
+  if (secretIssue?.code === "invalid_format") {
+    return {
+      ok: false,
+      response: apiErrorResponse(
+        "AUTH_MISCONFIGURED",
+        secretIssue.message,
+        503,
+      ),
+    };
+  }
+
+  if (options?.lightweight) {
+    const publicConfig = getSupabasePublicConfig();
+    if (!publicConfig || !isSupabaseConfigured() || !isClerkConfigured()) {
+      return {
+        ok: false,
+        response: apiErrorResponse(
+          "SERVICE_UNAVAILABLE",
+          "Authentication service is not configured.",
+          503,
+        ),
+      };
+    }
+
+    try {
+      const clerkAuth = await auth();
+      if (!clerkAuth.userId) {
+        return {
+          ok: false,
+          response: apiErrorResponse(
+            "UNAUTHORIZED",
+            "Authentication required.",
+            401,
+          ),
+        };
+      }
+
+      const clerkToken = await clerkAuth.getToken().catch(() => null);
+      if (!clerkToken) {
+        return {
+          ok: false,
+          response: apiErrorResponse(
+            "UNAUTHORIZED",
+            "Authentication required.",
+            401,
+          ),
+        };
+      }
+
+      return {
+        ok: true,
+        authMethod: "session",
+        user: { id: clerkAuth.userId } as User,
+        supabase: null as unknown as SupabaseClient<Database>,
+      };
+    } catch {
+      return {
+        ok: false,
+        response: apiErrorResponse(
+          "UNAUTHORIZED",
+          "Authentication required.",
+          401,
+        ),
+      };
     }
   }
 

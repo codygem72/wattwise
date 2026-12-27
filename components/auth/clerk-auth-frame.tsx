@@ -222,7 +222,13 @@ function ClerkMountFallback() {
   );
 }
 
-function ClerkRedirectingCard({ href }: { href: string }) {
+function ClerkRedirectingCard({
+  href,
+  verified,
+}: {
+  href: string;
+  verified: boolean;
+}) {
   return (
     <div
       role="status"
@@ -235,22 +241,54 @@ function ClerkRedirectingCard({ href }: { href: string }) {
       />
       <div className="space-y-1">
         <p className="text-sm font-semibold text-[var(--ww-text)]">
-          Session verified — opening dashboard
+          {verified
+            ? "Session verified — opening dashboard"
+            : "Verifying session..."}
         </p>
         <p className="text-xs text-[var(--ww-text-muted)]">
-          Syncing authentication cookie and loading your workspace...
+          {verified
+            ? "Opening your WattWise telemetry workspace..."
+            : "Confirming browser and server authentication before opening dashboard..."}
         </p>
       </div>
       <a
         href={href}
         className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[var(--primary)] px-4 text-xs font-semibold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--ww-lime-hover)]"
       >
-        <span>Continue to Dashboard</span>
+        <span>{verified ? "Continue to Dashboard" : "Open Dashboard"}</span>
         <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
       </a>
     </div>
   );
 }
+
+function ClerkResettingCard() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="flex min-h-[240px] w-full max-w-md flex-col items-center justify-center gap-4 rounded-xl border border-[var(--border)] bg-[var(--ww-surface)] p-6 text-center shadow-sm"
+    >
+      <Loader2
+        className="h-5 w-5 animate-spin text-[var(--ww-accent)]"
+        aria-hidden="true"
+      />
+      <div className="space-y-1">
+        <p className="text-sm font-semibold text-[var(--ww-text)]">
+          Resetting session...
+        </p>
+        <p className="text-xs text-[var(--ww-text-muted)]">
+          Clearing stale credentials and preparing a fresh sign-in screen.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+type SessionIssueReason =
+  | "missing_server_session"
+  | "redirect_loop"
+  | "auth_misconfigured";
 
 function ClerkSessionSyncIssueCard({
   href,
@@ -261,11 +299,24 @@ function ClerkSessionSyncIssueCard({
 }: {
   href: string;
   resetting: boolean;
-  reason: "missing_server_session" | "redirect_loop";
+  reason: SessionIssueReason;
   onResetSession: () => void;
   onRetrySync: () => void;
 }) {
   const isLoop = reason === "redirect_loop";
+  const isMisconfigured = reason === "auth_misconfigured";
+
+  const title = isLoop
+    ? "Unable to complete dashboard redirect"
+    : isMisconfigured
+      ? "Server authentication configuration issue"
+      : "Browser session needs a fresh sign-in";
+
+  const description = isLoop
+    ? "Your session is active, but the dashboard redirected back to sign-in. Retry opening the dashboard or reset your session to sign in cleanly."
+    : isMisconfigured
+      ? "The server cannot verify Clerk sessions because CLERK_SECRET_KEY contains invalid or masked characters. Update the full sk_test_ / sk_live_ key in deployment settings, then retry."
+      : "Your browser reported a signed-in Clerk session, but server verification confirmed the session cookie is missing or expired (common when Safari’s cross-site tracking shield blocks clerk.accounts.dev). Resetting your session will let you sign in cleanly.";
 
   return (
     <div
@@ -278,15 +329,9 @@ function ClerkSessionSyncIssueCard({
           aria-hidden="true"
         />
         <div className="space-y-1">
-          <p className="text-sm font-semibold text-[var(--ww-text)]">
-            {isLoop
-              ? "Unable to complete dashboard redirect"
-              : "Browser session needs a fresh sign-in"}
-          </p>
+          <p className="text-sm font-semibold text-[var(--ww-text)]">{title}</p>
           <p className="text-xs leading-relaxed text-[var(--ww-text-muted)]">
-            {isLoop
-              ? "Your session is active, but the dashboard redirected back to sign-in. Retry opening the dashboard or reset your session to sign in cleanly."
-              : "Your browser reported a signed-in Clerk session, but server verification confirmed the session cookie is missing or expired (common when Safari’s cross-site tracking shield blocks clerk.accounts.dev). Resetting your session will let you sign in cleanly."}
+            {description}
           </p>
         </div>
       </div>
@@ -323,42 +368,47 @@ function ClerkSessionSyncIssueCard({
 
 /**
  * Verifies the server-side Clerk session via /api/v1/auth/session (supporting HttpOnly
- * cookies invisible to document.cookie) after syncing via getToken(), and protects
- * against real /login <-> /dashboard redirect loops.
+ * cookies invisible to document.cookie) without blocking on unnecessary FAPI token mints,
+ * and protects against real /login <-> /dashboard redirect loops.
  */
 function useClerkSessionRedirect(redirectTo: string) {
   const router = useRouter();
   const { isLoaded, isSignedIn, getToken } = useAuth();
   const clerk = useClerk();
-  const [issueReason, setIssueReason] = React.useState<
-    "missing_server_session" | "redirect_loop" | null
-  >(null);
+  const [issueReason, setIssueReason] =
+    React.useState<SessionIssueReason | null>(null);
+  const [verified, setVerified] = React.useState(false);
   const [resetting, setResetting] = React.useState(false);
   const attemptedRef = React.useRef(false);
+  const resettingRef = React.useRef(false);
 
   const syncAndNavigate = React.useCallback(
     async (forceAttempt = false) => {
-      if (!isLoaded || !isSignedIn) return;
+      if (!isLoaded || !isSignedIn || resettingRef.current) return;
 
       const currentAttempts = forceAttempt
         ? { ts: 0, count: 0 }
         : readRedirectAttempts();
 
       if (!forceAttempt && currentAttempts.count >= 1) {
+        setVerified(false);
         setIssueReason("redirect_loop");
         return;
       }
 
       setIssueReason(null);
+      setVerified(false);
 
       try {
         if (typeof getToken === "function") {
-          const token = await getToken({ skipCache: true });
+          const token = await getToken();
           if (!token) {
             setIssueReason("missing_server_session");
             return;
           }
         }
+
+        if (resettingRef.current) return;
 
         const res = await fetch("/api/v1/auth/session", {
           method: "GET",
@@ -366,7 +416,20 @@ function useClerkSessionRedirect(redirectTo: string) {
           cache: "no-store",
         });
         if (!res.ok) {
-          setIssueReason("missing_server_session");
+          let code: string | undefined;
+          try {
+            const errBody = (await res.json()) as {
+              error?: { code?: string };
+            };
+            code = errBody?.error?.code;
+          } catch {
+            code = undefined;
+          }
+          setIssueReason(
+            code === "AUTH_MISCONFIGURED"
+              ? "auth_misconfigured"
+              : "missing_server_session",
+          );
           return;
         }
         const payload = (await res.json()) as { authenticated?: boolean };
@@ -375,10 +438,15 @@ function useClerkSessionRedirect(redirectTo: string) {
           return;
         }
       } catch {
-        setIssueReason("missing_server_session");
+        if (!resettingRef.current) {
+          setIssueReason("missing_server_session");
+        }
         return;
       }
 
+      if (resettingRef.current) return;
+
+      setVerified(true);
       writeRedirectAttempts(currentAttempts.count + 1);
       navigateToTarget(redirectTo, (url) => router.replace(url));
     },
@@ -386,18 +454,29 @@ function useClerkSessionRedirect(redirectTo: string) {
   );
 
   React.useEffect(() => {
-    if (!isLoaded || !isSignedIn || attemptedRef.current) return;
+    if (
+      !isLoaded ||
+      !isSignedIn ||
+      attemptedRef.current ||
+      resettingRef.current
+    ) {
+      return;
+    }
     attemptedRef.current = true;
     void syncAndNavigate(false);
   }, [isLoaded, isSignedIn, syncAndNavigate]);
 
   const handleResetSession = React.useCallback(async () => {
+    resettingRef.current = true;
     setResetting(true);
+    setVerified(false);
+    setIssueReason(null);
     writeRedirectAttempts(0);
     try {
-      await fetch("/auth/signout", { method: "POST", credentials: "include" }).catch(
-        () => undefined,
-      );
+      await fetch("/auth/signout", {
+        method: "POST",
+        credentials: "include",
+      }).catch(() => undefined);
       if (typeof clerk?.signOut === "function") {
         await Promise.race([
           clerk.signOut({ redirectUrl: "/login" }),
@@ -416,20 +495,24 @@ function useClerkSessionRedirect(redirectTo: string) {
       } catch {
         // Ignore storage access errors
       }
-    } finally {
-      setResetting(false);
-      setIssueReason(null);
     }
     navigateToTarget("/login", (url) => router.replace(url));
   }, [clerk, router]);
 
+  const handleRetrySync = React.useCallback(() => {
+    resettingRef.current = false;
+    attemptedRef.current = false;
+    void syncAndNavigate(true);
+  }, [syncAndNavigate]);
+
   return {
     isLoaded,
     isSignedIn,
+    verified,
     issueReason,
     resetting,
     handleResetSession: () => void handleResetSession(),
-    handleRetrySync: () => void syncAndNavigate(true),
+    handleRetrySync,
   };
 }
 
@@ -452,6 +535,14 @@ export function ClerkSignInClient() {
   );
   const sessionState = useClerkSessionRedirect(redirectTo);
 
+  if (sessionState.resetting) {
+    return (
+      <ClerkAuthFrame>
+        <ClerkResettingCard />
+      </ClerkAuthFrame>
+    );
+  }
+
   if (sessionState.isLoaded && sessionState.isSignedIn) {
     return (
       <ClerkAuthFrame>
@@ -464,7 +555,10 @@ export function ClerkSignInClient() {
             onRetrySync={sessionState.handleRetrySync}
           />
         ) : (
-          <ClerkRedirectingCard href={redirectTo} />
+          <ClerkRedirectingCard
+            href={redirectTo}
+            verified={sessionState.verified}
+          />
         )}
       </ClerkAuthFrame>
     );
@@ -486,6 +580,14 @@ export function ClerkSignInClient() {
 export function ClerkSignUpClient() {
   const sessionState = useClerkSessionRedirect("/dashboard");
 
+  if (sessionState.resetting) {
+    return (
+      <ClerkAuthFrame>
+        <ClerkResettingCard />
+      </ClerkAuthFrame>
+    );
+  }
+
   if (sessionState.isLoaded && sessionState.isSignedIn) {
     return (
       <ClerkAuthFrame>
@@ -498,7 +600,10 @@ export function ClerkSignUpClient() {
             onRetrySync={sessionState.handleRetrySync}
           />
         ) : (
-          <ClerkRedirectingCard href="/dashboard" />
+          <ClerkRedirectingCard
+            href="/dashboard"
+            verified={sessionState.verified}
+          />
         )}
       </ClerkAuthFrame>
     );

@@ -234,8 +234,52 @@ describe("ClerkAuthFrame fallback & server-verified redirect behavior", () => {
       screen.getByRole("button", { name: /Reset & Sign In Fresh/i }),
     );
 
+    expect(screen.getByText("Resetting session...")).toBeTruthy();
+
     await waitFor(() => {
       expect(mockSignOut).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it("shows Verifying session before server confirms and surfaces AUTH_MISCONFIGURED cleanly without blaming browser cookies", async () => {
+    mockAuthState = { isLoaded: true, isSignedIn: true };
+    mockSearchRedirect = "/dashboard";
+
+    let resolveFetch!: (res: Response) => void;
+    const pendingFetch = new Promise<Response>((resolve) => {
+      resolveFetch = resolve;
+    });
+    vi.spyOn(globalThis, "fetch").mockReturnValueOnce(pendingFetch);
+
+    render(<ClerkSignInClient />);
+
+    // Must not falsely claim "Session verified" while still checking server session
+    await waitFor(() => {
+      expect(screen.getByText("Verifying session...")).toBeTruthy();
+    });
+    expect(screen.queryByText("Session verified — opening dashboard")).toBeNull();
+
+    await act(async () => {
+      resolveFetch(
+        new Response(
+          JSON.stringify({
+            error: {
+              code: "AUTH_MISCONFIGURED",
+              message: "Invalid secret key format",
+            },
+          }),
+          { status: 503 },
+        ),
+      );
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Server authentication configuration issue"),
+      ).toBeTruthy();
+    });
+    expect(
+      screen.queryByText("Browser session needs a fresh sign-in"),
+    ).toBeNull();
   });
 });
