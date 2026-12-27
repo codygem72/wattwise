@@ -15,6 +15,13 @@ const MIME_TO_EXT: Record<BillUploadMimeType, string> = {
   "image/png": "png",
 };
 
+const EXT_TO_MIME: Record<string, BillUploadMimeType> = {
+  pdf: "application/pdf",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+};
+
 export class UploadValidationError extends Error {
   status: number;
   code: string;
@@ -135,12 +142,26 @@ export function validateBillUpload(input: {
     );
   }
 
+  const safeFilename = sanitizeDisplayFilename(filename);
+  const dotIdx = safeFilename.lastIndexOf(".");
+  if (dotIdx > 0 && dotIdx < safeFilename.length - 1) {
+    const rawExt = safeFilename.slice(dotIdx + 1).toLowerCase();
+    const expectedMime = EXT_TO_MIME[rawExt];
+    if (!expectedMime || expectedMime !== detectedMime) {
+      throw new UploadValidationError(
+        "MIME_MISMATCH",
+        "File extension does not match the detected file content.",
+        415,
+      );
+    }
+  }
+
   return {
     bytes,
     detectedMime,
     extension: MIME_TO_EXT[detectedMime],
     sizeBytes: bytes.byteLength,
-    safeFilename: sanitizeDisplayFilename(filename),
+    safeFilename,
   };
 }
 

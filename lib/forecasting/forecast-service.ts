@@ -242,13 +242,36 @@ export async function getAndPersistUserForecast(input: {
     targetDays: input.targetDays,
   });
 
+  const latestVerifiedBill = [...normalizedBills]
+    .filter((b) => b.verification_status === "verified")
+    .sort((a, b) => b.billing_period_end.localeCompare(a.billing_period_end))[0];
+
   const selectedTariff =
     (input.tariffId
       ? availableTariffs.find((t) => t.id === input.tariffId)
       : undefined) ??
+    (latestVerifiedBill
+      ? availableTariffs.find(
+          (t) => t.is_default && t.currency === latestVerifiedBill.currency,
+        ) ??
+        availableTariffs.find(
+          (t) => t.currency === latestVerifiedBill.currency,
+        )
+      : undefined) ??
     availableTariffs.find((t) => t.is_default) ??
     availableTariffs[0] ??
     null;
+
+  if (
+    forecast.ready &&
+    selectedTariff &&
+    latestVerifiedBill &&
+    selectedTariff.currency !== latestVerifiedBill.currency
+  ) {
+    forecast.limitations.push(
+      `Selected tariff currency (${selectedTariff.currency}) differs from your latest verified bill currency (${latestVerifiedBill.currency}); estimated costs are shown in ${selectedTariff.currency}.`,
+    );
+  }
 
   let persistedForecastId: string | null = null;
   if (forecast.ready && input.persist !== false) {

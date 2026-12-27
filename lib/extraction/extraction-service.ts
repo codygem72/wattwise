@@ -599,6 +599,57 @@ export async function confirmExtraction(input: {
     valid,
   );
 
+  // Atomically claim the extraction before inserting a verified bill to prevent
+  // duplicate bills under concurrent confirm requests.
+  const claimQuery = input.supabase
+    .from("bill_extractions")
+    .update({
+      status: "confirmed",
+      safe_error_code: null,
+      safe_error_message: null,
+    })
+    .eq("id", existing.id)
+    .eq("user_id", input.userId) as unknown as {
+    neq?: (col: string, val: unknown) => typeof claimQuery;
+    select: (cols: string) => {
+      maybeSingle: () => Promise<{
+        data: BillExtractionRow | null;
+        error: { message: string } | null;
+      }>;
+    };
+  };
+
+  const claimFiltered =
+    typeof claimQuery.neq === "function"
+      ? claimQuery.neq("status", "confirmed")
+      : claimQuery;
+
+  const claimSelect = claimFiltered.select("*") as unknown as {
+    maybeSingle?: () => Promise<{
+      data: BillExtractionRow | null;
+      error: { message: string } | null;
+    }>;
+    single: () => Promise<{
+      data: BillExtractionRow | null;
+      error: { message: string } | null;
+    }>;
+  };
+
+  const { data: claimedExtraction, error: claimError } =
+    typeof claimSelect.maybeSingle === "function"
+      ? await claimSelect.maybeSingle()
+      : await claimSelect.single();
+
+  if (claimError) {
+    throw new Error(`Failed to lock extraction for confirmation: ${claimError.message}`);
+  }
+
+  if (!claimedExtraction) {
+    throw new ExtractionStateError(
+      "This extraction has already been confirmed as a verified bill.",
+    );
+  }
+
   const { data: billRow, error: billError } = await input.supabase
     .from("bills")
     .insert({
@@ -621,6 +672,11 @@ export async function confirmExtraction(input: {
     .single();
 
   if (billError || !billRow) {
+    await input.supabase
+      .from("bill_extractions")
+      .update({ status: existing.status })
+      .eq("id", existing.id)
+      .eq("user_id", input.userId);
     throw new Error(
       `Failed to save verified bill: ${billError?.message ?? "unknown error"}`,
     );
@@ -629,10 +685,7 @@ export async function confirmExtraction(input: {
   const { data: updatedExtraction, error: updateError } = await input.supabase
     .from("bill_extractions")
     .update({
-      status: "confirmed",
       bill_id: billRow.id,
-      safe_error_code: null,
-      safe_error_message: null,
     })
     .eq("id", existing.id)
     .eq("user_id", input.userId)
