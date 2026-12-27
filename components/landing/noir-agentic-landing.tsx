@@ -1370,7 +1370,7 @@ export function NoirAgenticLanding({
     "Tracking 24/7 verified electricity bills, deterministic anomaly baselines, and tariff cost simulations from first principles — zero guesswork, total clarity.";
 
   return (
-    <div className="ww-telemetry-bg relative min-h-screen overflow-x-clip text-[var(--foreground)] selection:bg-[#CDF22B] selection:text-[#08090B]">
+    <div className="relative min-h-screen overflow-x-clip text-[var(--foreground)] selection:bg-[#CDF22B] selection:text-[#08090B]">
       {clerkAvailable ? <ClerkSessionSync onResolve={setClientAuth} /> : null}
       {/* Background Outlined Watermark */}
       <div
@@ -1510,7 +1510,7 @@ export function NoirAgenticLanding({
         </nav>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-24 px-4 pb-20 pt-10 sm:px-6 lg:px-8">
+      <main className="relative z-10 mx-auto max-w-6xl space-y-24 px-4 pb-20 pt-10 sm:px-6 lg:px-8">
         {/* SECTION 1: HERO 3-COLUMN GRID (Shuffled initial choreography across 4 agents) */}
         <section id="about" className="scroll-mt-24 space-y-8">
           <div className="grid items-start gap-8 lg:grid-cols-12">

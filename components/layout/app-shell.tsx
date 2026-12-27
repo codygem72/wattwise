@@ -141,7 +141,7 @@ export function AppShell({
   );
 
   return (
-    <div className="min-h-screen overflow-x-clip bg-[var(--background)] text-[var(--foreground)]">
+    <div className="min-h-screen overflow-x-clip text-[var(--foreground)]">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-[var(--primary)] focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-[var(--primary-foreground)]"
@@ -149,7 +149,7 @@ export function AppShell({
         Skip to main content
       </a>
 
-      <div className="flex min-h-screen">
+      <div className="relative z-10 flex min-h-screen">
         {/* Desktop Sidebar */}
         <aside className="hidden w-64 shrink-0 border-r border-[var(--border)] bg-[var(--ww-surface)] lg:flex lg:flex-col">
           <div className="flex h-16 items-center gap-2.5 border-b border-[var(--border)] px-5">

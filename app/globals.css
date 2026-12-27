@@ -45,6 +45,8 @@
   --ww-grid-dot: rgba(61, 87, 0, 0.14);
   --ww-aura-primary: rgba(205, 242, 43, 0.18);
   --ww-aura-secondary: rgba(61, 87, 0, 0.07);
+  --ww-elec-trace: rgba(8, 9, 11, 0.08);
+  --ww-elec-pulse: rgba(61, 87, 0, 0.34);
 }
 
 [data-theme="dark"] {
@@ -89,6 +91,8 @@
   --ww-grid-dot: rgba(205, 242, 43, 0.18);
   --ww-aura-primary: rgba(205, 242, 43, 0.085);
   --ww-aura-secondary: rgba(122, 140, 255, 0.09);
+  --ww-elec-trace: rgba(250, 248, 243, 0.085);
+  --ww-elec-pulse: rgba(205, 242, 43, 0.42);
 }
 
 @theme inline {
@@ -170,6 +174,34 @@ body {
     0 0,
     0 0;
   background-attachment: fixed, fixed, scroll, scroll, scroll;
+}
+
+@keyframes ww-current-flow {
+  from {
+    stroke-dashoffset: 640;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.ww-elec-pulse {
+  stroke-dasharray: 28 292;
+  animation: ww-current-flow 12s linear infinite;
+}
+
+.ww-elec-pulse-delayed {
+  stroke-dasharray: 22 298;
+  animation: ww-current-flow 15s linear infinite -6s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ww-elec-pulse,
+  .ww-elec-pulse-delayed {
+    animation: none;
+    stroke-dasharray: none;
+    opacity: 0.35;
+  }
 }
 
 .tabular-nums {
