@@ -41,6 +41,10 @@
   --input: var(--ww-border);
   --ring: #08090b;
   --radius: 0.75rem;
+  --ww-grid-line: rgba(8, 9, 11, 0.045);
+  --ww-grid-dot: rgba(61, 87, 0, 0.14);
+  --ww-aura-primary: rgba(205, 242, 43, 0.18);
+  --ww-aura-secondary: rgba(61, 87, 0, 0.07);
 }
 
 [data-theme="dark"] {
@@ -81,6 +85,10 @@
   --border: var(--ww-border);
   --input: var(--ww-border);
   --ring: var(--ww-lime);
+  --ww-grid-line: rgba(250, 248, 243, 0.04);
+  --ww-grid-dot: rgba(205, 242, 43, 0.18);
+  --ww-aura-primary: rgba(205, 242, 43, 0.085);
+  --ww-aura-secondary: rgba(122, 140, 255, 0.09);
 }
 
 @theme inline {
@@ -130,6 +138,38 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+.ww-telemetry-bg,
+body {
+  background-color: var(--background);
+  background-image:
+    radial-gradient(
+      900px circle at 78% 12%,
+      var(--ww-aura-primary),
+      transparent 60%
+    ),
+    radial-gradient(
+      820px circle at 14% 78%,
+      var(--ww-aura-secondary),
+      transparent 62%
+    ),
+    radial-gradient(circle at 1px 1px, var(--ww-grid-dot) 1px, transparent 0),
+    linear-gradient(to right, var(--ww-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--ww-grid-line) 1px, transparent 1px);
+  background-size:
+    100% 100%,
+    100% 100%,
+    176px 176px,
+    44px 44px,
+    44px 44px;
+  background-position:
+    0 0,
+    0 0,
+    0 0,
+    0 0,
+    0 0;
+  background-attachment: fixed, fixed, scroll, scroll, scroll;
 }
 
 .tabular-nums {
@@ -490,8 +530,76 @@ html.ww-theme-snap *::after {
   -webkit-backface-visibility: hidden;
 }
 
+.ww-holo-face-front {
+  transform: rotateY(0deg) translateZ(1px);
+}
+
 .ww-holo-face-back {
-  transform: rotateY(180deg);
+  transform: rotateY(180deg) translateZ(1px);
+}
+
+.ww-holo-card[data-side="back"] .ww-holo-face-front {
+  visibility: hidden;
+}
+
+.ww-holo-card[data-side="front"] .ww-holo-face-back {
+  visibility: hidden;
+}
+
+/* Tactile pointer-reactive hover reactivity across landing cards & blocks */
+.ww-interactive-block {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 220ms ease,
+    box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 220ms ease;
+  will-change: transform;
+}
+
+.ww-interactive-block::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 220ms ease;
+  background: radial-gradient(
+    260px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(205, 242, 43, 0.16),
+    transparent 72%
+  );
+}
+
+.ww-interactive-block:hover {
+  transform: translateY(-6px) scale(1.018);
+  border-color: rgba(205, 242, 43, 0.85);
+  box-shadow:
+    0 20px 38px -14px rgba(8, 9, 11, 0.45),
+    0 0 22px -4px rgba(205, 242, 43, 0.28);
+}
+
+.ww-interactive-block:hover::before {
+  opacity: 1;
+}
+
+.ww-interactive-block:active {
+  transform: translateY(-2px) scale(0.994);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ww-interactive-block,
+  .ww-interactive-block:hover,
+  .ww-interactive-block:active {
+    transform: none;
+    transition: border-color 150ms ease, background-color 150ms ease;
+  }
+
+  .ww-interactive-block::before {
+    display: none;
+  }
 }
 
 .ww-holo-barcode {

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { LogOut } from "lucide-react";
+import { AUTH_REDIRECT_STATE_KEY } from "@/components/auth/clerk-auth-frame";
 import { Button, type ButtonProps } from "@/components/ui/button";
 
 interface ClerkGlobal {
@@ -24,6 +25,12 @@ export function SignOutButton({
   const handleSignOut = async () => {
     if (signingOut) return;
     setSigningOut(true);
+
+    try {
+      window.sessionStorage.removeItem(AUTH_REDIRECT_STATE_KEY);
+    } catch {
+      // Ignore storage access errors
+    }
 
     try {
       const clerk = (window as unknown as { Clerk?: ClerkGlobal }).Clerk;

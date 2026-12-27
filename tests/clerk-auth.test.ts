@@ -131,4 +131,40 @@ describe("Clerk authentication and Third-Party Auth RLS migration", () => {
     expect(sql).toContain("(auth.jwt() ->> 'sub') = id");
     expect(sql).toContain("bucket_id = 'bill-documents'");
   });
+
+  it("verifies server session via GET /api/v1/auth/session without exposing tokens or user IDs", async () => {
+    vi.doMock("@/lib/auth/session", () => ({
+      getAuthenticatedApiContext: vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: false,
+          response: new Response(
+            JSON.stringify({ error: { code: "UNAUTHORIZED", message: "Authentication required." } }),
+            { status: 401 },
+          ),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          authMethod: "session",
+          user: { id: "user_secret_123" },
+          supabase: {},
+        }),
+    }));
+
+    const { GET } = await import("@/app/api/v1/auth/session/route");
+
+    const unauthRes = await GET(
+      new NextRequest("http://localhost:3000/api/v1/auth/session"),
+    );
+    expect(unauthRes.status).toBe(401);
+
+    const okRes = await GET(
+      new NextRequest("http://localhost:3000/api/v1/auth/session"),
+    );
+    expect(okRes.status).toBe(200);
+    expect(okRes.headers.get("Cache-Control")).toBe("private, no-store");
+    const body = (await okRes.json()) as Record<string, unknown>;
+    expect(body).toEqual({ authenticated: true });
+    expect(JSON.stringify(body)).not.toContain("user_secret_123");
+  });
 });

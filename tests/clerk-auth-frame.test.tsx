@@ -1,5 +1,12 @@
 import * as React from "react";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockReplace = vi.fn();
@@ -12,6 +19,7 @@ let mockSearchRedirect: string | null = null;
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: mockReplace }),
+  usePathname: () => "/dashboard",
   useSearchParams: () => ({
     get: (key: string) => (key === "redirectTo" ? mockSearchRedirect : null),
   }),
@@ -53,8 +61,9 @@ import {
   ClerkSignInClient,
   ClerkSignUpClient,
 } from "@/components/auth/clerk-auth-frame";
+import { AppShell } from "@/components/layout/app-shell";
 
-describe("ClerkAuthFrame fallback & redirect behavior", () => {
+describe("ClerkAuthFrame fallback & server-verified redirect behavior", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.sessionStorage.clear();
@@ -69,6 +78,7 @@ describe("ClerkAuthFrame fallback & redirect behavior", () => {
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it("keeps fallback skeleton visible after clerk-js loads while @clerk/ui mounts", () => {
@@ -105,27 +115,103 @@ describe("ClerkAuthFrame fallback & redirect behavior", () => {
     expect(screen.getByRole("link", { name: "Back to home" })).toBeTruthy();
   });
 
-  it("syncs fresh session token via getToken() before redirecting signed-in users", async () => {
+  it("redirects cleanly when HttpOnly cookie is invisible to document.cookie but server verifies session", async () => {
     mockAuthState = { isLoaded: true, isSignedIn: true };
     mockSearchRedirect = "/analytics";
+
+    // Simulate HttpOnly cookie invisible to browser JS
+    Object.defineProperty(document, "cookie", {
+      configurable: true,
+      get: () => "",
+    });
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ authenticated: true }), { status: 200 }),
+      );
+
     render(<ClerkSignInClient />);
 
     await waitFor(() => {
       expect(mockGetToken).toHaveBeenCalledTimes(1);
+      expect(fetchSpy).toHaveBeenCalledWith("/api/v1/auth/session", {
+        method: "GET",
+        credentials: "include",
+        cache: "no-store",
+      });
       expect(mockReplace).toHaveBeenCalledWith("/analytics");
     });
 
     expect(
+      screen.queryByText("Browser session needs a fresh sign-in"),
+    ).toBeNull();
+    expect(
       screen.getByText("Session verified — opening dashboard"),
     ).toBeTruthy();
-    expect(
-      screen
-        .getByRole("link", { name: /Continue to Dashboard/i })
-        .getAttribute("href"),
-    ).toBe("/analytics");
   });
 
-  it("breaks infinite /login <-> /dashboard bounce loops and allows clean session reset", async () => {
+  it("shows recoverable warning only when server-side verification confirms missing or expired session", async () => {
+    mockAuthState = { isLoaded: true, isSignedIn: true };
+    mockSearchRedirect = "/dashboard";
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ error: { code: "UNAUTHORIZED", message: "Auth required" } }),
+        { status: 401 },
+      ),
+    );
+
+    render(<ClerkSignInClient />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Browser session needs a fresh sign-in"),
+      ).toBeTruthy();
+    });
+    expect(mockReplace).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("button", { name: /Reset & Sign In Fresh/i }),
+    ).toBeTruthy();
+  });
+
+  it("clears redirect-attempt state on protected route mount and ignores expired stale state", async () => {
+    window.sessionStorage.setItem(
+      AUTH_REDIRECT_STATE_KEY,
+      JSON.stringify({ ts: Date.now(), count: 1 }),
+    );
+
+    render(
+      <AppShell activeHref="/dashboard" pageTitle="Dashboard">
+        <div>Workspace ready</div>
+      </AppShell>,
+    );
+
+    await waitFor(() => {
+      expect(window.sessionStorage.getItem(AUTH_REDIRECT_STATE_KEY)).toBeNull();
+    });
+    cleanup();
+
+    // Expired stale state (>15s old) must not block a later valid sign-in
+    window.sessionStorage.setItem(
+      AUTH_REDIRECT_STATE_KEY,
+      JSON.stringify({ ts: Date.now() - 30_000, count: 1 }),
+    );
+    mockAuthState = { isLoaded: true, isSignedIn: true };
+    mockSearchRedirect = "/dashboard";
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify({ authenticated: true }), { status: 200 }),
+    );
+
+    render(<ClerkSignInClient />);
+
+    await waitFor(() => {
+      expect(mockReplace).toHaveBeenCalledWith("/dashboard");
+    });
+  });
+
+  it("breaks real /login <-> /dashboard redirect loops without silently signing out authenticated users", async () => {
     mockAuthState = { isLoaded: true, isSignedIn: true };
     mockSearchRedirect = "/dashboard";
     window.sessionStorage.setItem(
@@ -139,9 +225,10 @@ describe("ClerkAuthFrame fallback & redirect behavior", () => {
     render(<ClerkSignInClient />);
 
     expect(
-      screen.getByText("Browser session needs a fresh sign-in"),
+      screen.getByText("Unable to complete dashboard redirect"),
     ).toBeTruthy();
     expect(mockReplace).not.toHaveBeenCalled();
+    expect(mockSignOut).not.toHaveBeenCalled();
 
     fireEvent.click(
       screen.getByRole("button", { name: /Reset & Sign In Fresh/i }),

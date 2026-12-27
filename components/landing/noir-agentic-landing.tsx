@@ -1280,6 +1280,15 @@ export function NoirAgenticLanding({
     smoothScrollRafRef.current = window.requestAnimationFrame(step);
   };
 
+  const handleBlockPointerMove = React.useCallback(
+    (e: React.PointerEvent<HTMLElement>) => {
+      const rect = e.currentTarget.getBoundingClientRect();
+      e.currentTarget.style.setProperty("--mx", `${e.clientX - rect.left}px`);
+      e.currentTarget.style.setProperty("--my", `${e.clientY - rect.top}px`);
+    },
+    [],
+  );
+
   const handleCopyEndpoint = async () => {
     try {
       await navigator.clipboard.writeText("https://wattwise-amber.vercel.app");
@@ -1302,7 +1311,7 @@ export function NoirAgenticLanding({
     "Tracking 24/7 verified electricity bills, deterministic anomaly baselines, and tariff cost simulations from first principles — zero guesswork, total clarity.";
 
   return (
-    <div className="relative min-h-screen overflow-x-clip bg-[var(--background)] text-[var(--foreground)] selection:bg-[#CDF22B] selection:text-[#08090B]">
+    <div className="ww-telemetry-bg relative min-h-screen overflow-x-clip text-[var(--foreground)] selection:bg-[#CDF22B] selection:text-[#08090B]">
       {clerkAvailable ? <ClerkSessionSync onResolve={setClientAuth} /> : null}
       {/* Background Outlined Watermark */}
       <div
@@ -1787,9 +1796,12 @@ export function NoirAgenticLanding({
                   dimH={106}
                 >
                   {({ p }) => (
-                    <div className="rounded-lg border border-[var(--border)] bg-[var(--ww-surface)] p-4 shadow-sm transition-colors hover:border-[#08090B]/40">
+                    <div
+                      onPointerMove={handleBlockPointerMove}
+                      className="ww-interactive-block group rounded-lg border border-[var(--border)] bg-[var(--ww-surface)] p-4 shadow-sm"
+                    >
                       <div className="flex items-center justify-between font-mono text-[11px]">
-                        <span className="text-[var(--ww-text-muted)]">
+                        <span className="text-[var(--ww-text-muted)] transition-colors group-hover:text-[var(--ww-accent)]">
                           <TypedBuildText
                             text={item.num}
                             progress={p}
@@ -1798,7 +1810,7 @@ export function NoirAgenticLanding({
                             showCaret={false}
                           />
                         </span>
-                        <span className="rounded border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-2 py-0.5 text-[10px] uppercase tracking-wider text-[var(--ww-text-muted)]">
+                        <span className="rounded border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-2 py-0.5 text-[10px] uppercase tracking-wider text-[var(--ww-text-muted)] transition-colors group-hover:border-[#CDF22B]/60 group-hover:text-[var(--ww-text)]">
                           <TypedBuildText
                             text={item.badge}
                             progress={p}
@@ -1864,7 +1876,7 @@ export function NoirAgenticLanding({
                                     transform: `scale(${lerp(0.84, 1, chipP).toFixed(3)})`,
                                   }
                             }
-                            className="rounded border border-[var(--border)] bg-[var(--ww-surface)] px-2.5 py-1 font-mono text-[11px] text-[var(--ww-text-muted)]"
+                            className="ww-interactive-block rounded border border-[var(--border)] bg-[var(--ww-surface)] px-2.5 py-1 font-mono text-[11px] text-[var(--ww-text-muted)] hover:text-[var(--ww-text)]"
                           >
                             {tech}
                           </span>
@@ -2036,7 +2048,10 @@ export function NoirAgenticLanding({
                   dimH={54}
                 >
                   {({ p }) => (
-                    <div className="flex items-start gap-3">
+                    <div
+                      onPointerMove={handleBlockPointerMove}
+                      className="ww-interactive-block group flex items-start gap-3 rounded-lg border border-transparent p-2.5 hover:bg-[var(--ww-surface-elevated)]/60"
+                    >
                       <span className="mt-0.5 font-mono text-xs font-bold text-[var(--ww-accent)]">
                         {axiom.idx}
                       </span>
@@ -2138,7 +2153,10 @@ export function NoirAgenticLanding({
                 dimH={94}
               >
                 {({ p }) => (
-                  <div className="rounded-lg border border-[var(--border)] bg-[var(--ww-surface)] p-5 text-center shadow-sm">
+                  <div
+                    onPointerMove={handleBlockPointerMove}
+                    className="ww-interactive-block rounded-lg border border-[var(--border)] bg-[var(--ww-surface)] p-5 text-center shadow-sm"
+                  >
                     <p
                       className={cn(
                         "text-2xl font-bold tabular-nums",
@@ -2233,7 +2251,8 @@ export function NoirAgenticLanding({
               {({ p }) => (
                 <div
                   role="tabpanel"
-                  className="rounded-xl border border-[var(--border)] bg-[var(--ww-surface)] p-6 shadow-sm"
+                  onPointerMove={handleBlockPointerMove}
+                  className="ww-interactive-block rounded-xl border border-[var(--border)] bg-[var(--ww-surface)] p-6 shadow-sm"
                 >
                   <p className="font-mono text-[11px] uppercase tracking-widest text-[var(--ww-accent)]">
                     <TypedBuildText
@@ -2381,7 +2400,8 @@ export function NoirAgenticLanding({
                   {({ p }) => (
                     <Link
                       href={href}
-                      className="group flex h-full flex-col justify-between rounded-xl border border-[var(--border)] bg-[var(--ww-surface)] p-5 shadow-sm transition-colors hover:border-[#08090B]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                      onPointerMove={handleBlockPointerMove}
+                      className="ww-interactive-block group flex h-full flex-col justify-between rounded-xl border border-[var(--border)] bg-[var(--ww-surface)] p-5 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                     >
                       <div>
                         <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
@@ -2586,7 +2606,8 @@ export function NoirAgenticLanding({
                   <Link
                     key={quick.label}
                     href={quick.href}
-                    className="rounded-md border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-3 py-1.5 font-mono text-xs text-[var(--ww-text-muted)] transition-colors hover:bg-[var(--ww-surface-hover)] hover:text-[var(--ww-text)]"
+                    onPointerMove={handleBlockPointerMove}
+                    className="ww-interactive-block rounded-md border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-3 py-1.5 font-mono text-xs text-[var(--ww-text-muted)] hover:text-[var(--ww-text)]"
                   >
                     {quick.label}
                   </Link>

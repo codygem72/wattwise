@@ -433,11 +433,13 @@ export function HolographicTelemetryCard({
       cardEl.style.setProperty("--rx", `${p.rx.toFixed(2)}deg`);
       cardEl.style.setProperty("--ry", `${p.ry.toFixed(2)}deg`);
 
+      const radX = (p.rx * Math.PI) / 180;
+      const radY = (p.ry * Math.PI) / 180;
+      const facingSign = Math.cos(radY) >= 0 ? 1 : -1;
+      cardEl.dataset.side = facingSign >= 0 ? "front" : "back";
+
       if (gl && program && canvasEl) {
         resizeCanvas();
-        const radX = (p.rx * Math.PI) / 180;
-        const radY = (p.ry * Math.PI) / 180;
-        const facingSign = Math.cos(radY) >= 0 ? 1 : -1;
         const tiltX = Math.sin(radY) * facingSign;
         const tiltY = Math.sin(radX);
 
@@ -583,6 +585,7 @@ export function HolographicTelemetryCard({
         <button
           ref={cardRef}
           type="button"
+          data-side={isBack ? "back" : "front"}
           aria-pressed={isBack}
           aria-label="WattWise 3D holographic telemetry card. Drag horizontally to spin, press Enter or click to flip between front telemetry and back verification pass, or use arrow keys to tilt."
           onPointerDown={handlePointerDown}
@@ -596,7 +599,7 @@ export function HolographicTelemetryCard({
           {/* FRONT FACE */}
           <div
             className={cn(
-              "ww-holo-face absolute inset-0 overflow-hidden rounded-[22px] border border-white/15 bg-[#08090B] shadow-2xl",
+              "ww-holo-face ww-holo-face-front absolute inset-0 overflow-hidden rounded-[22px] border border-white/15 bg-[#08090B] shadow-2xl",
               !webglReady &&
                 "bg-[conic-gradient(from_130deg_at_70%_25%,#08090b,#182442,#2a3b68,#101726,#08090b)]",
             )}

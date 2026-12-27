@@ -36,12 +36,15 @@ describe("HolographicTelemetryCard", () => {
       name: /3D holographic telemetry card/i,
     });
     expect(cardButton).toHaveAttribute("aria-pressed", "false");
+    expect(cardButton).toHaveAttribute("data-side", "front");
 
     fireEvent.keyDown(cardButton, { key: "Enter" });
     expect(cardButton).toHaveAttribute("aria-pressed", "true");
+    expect(cardButton).toHaveAttribute("data-side", "back");
 
     fireEvent.keyDown(cardButton, { key: "Enter" });
     expect(cardButton).toHaveAttribute("aria-pressed", "false");
+    expect(cardButton).toHaveAttribute("data-side", "front");
   });
 
   it("switches between Prism, Aurora, and Gold foil finishes via accessible radio group", () => {

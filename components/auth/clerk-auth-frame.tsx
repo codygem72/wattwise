@@ -255,14 +255,18 @@ function ClerkRedirectingCard({ href }: { href: string }) {
 function ClerkSessionSyncIssueCard({
   href,
   resetting,
+  reason,
   onResetSession,
   onRetrySync,
 }: {
   href: string;
   resetting: boolean;
+  reason: "missing_server_session" | "redirect_loop";
   onResetSession: () => void;
   onRetrySync: () => void;
 }) {
+  const isLoop = reason === "redirect_loop";
+
   return (
     <div
       role="alert"
@@ -275,13 +279,14 @@ function ClerkSessionSyncIssueCard({
         />
         <div className="space-y-1">
           <p className="text-sm font-semibold text-[var(--ww-text)]">
-            Browser session needs a fresh sign-in
+            {isLoop
+              ? "Unable to complete dashboard redirect"
+              : "Browser session needs a fresh sign-in"}
           </p>
           <p className="text-xs leading-relaxed text-[var(--ww-text-muted)]">
-            Your browser reported a signed-in Clerk session, but the server
-            cookie was missing or expired (common when Safari&apos;s cross-site
-            tracking shield blocks <code>clerk.accounts.dev</code>). Resetting
-            your session will let you sign in cleanly.
+            {isLoop
+              ? "Your session is active, but the dashboard redirected back to sign-in. Retry opening the dashboard or reset your session to sign in cleanly."
+              : "Your browser reported a signed-in Clerk session, but server verification confirmed the session cookie is missing or expired (common when Safari’s cross-site tracking shield blocks clerk.accounts.dev). Resetting your session will let you sign in cleanly."}
           </p>
         </div>
       </div>
@@ -317,14 +322,17 @@ function ClerkSessionSyncIssueCard({
 }
 
 /**
- * Syncs Clerk's __session cookie via getToken() before redirecting signed-in users
- * to a protected route, and breaks out of redirect loops if the server still rejects the cookie.
+ * Verifies the server-side Clerk session via /api/v1/auth/session (supporting HttpOnly
+ * cookies invisible to document.cookie) after syncing via getToken(), and protects
+ * against real /login <-> /dashboard redirect loops.
  */
 function useClerkSessionRedirect(redirectTo: string) {
   const router = useRouter();
   const { isLoaded, isSignedIn, getToken } = useAuth();
   const clerk = useClerk();
-  const [loopBlocked, setLoopBlocked] = React.useState(false);
+  const [issueReason, setIssueReason] = React.useState<
+    "missing_server_session" | "redirect_loop" | null
+  >(null);
   const [resetting, setResetting] = React.useState(false);
   const attemptedRef = React.useRef(false);
 
@@ -337,39 +345,41 @@ function useClerkSessionRedirect(redirectTo: string) {
         : readRedirectAttempts();
 
       if (!forceAttempt && currentAttempts.count >= 1) {
-        setLoopBlocked(true);
+        setIssueReason("redirect_loop");
         return;
       }
 
-      writeRedirectAttempts(1);
-      setLoopBlocked(false);
+      setIssueReason(null);
 
       try {
         if (typeof getToken === "function") {
           const token = await getToken({ skipCache: true });
           if (!token) {
-            setLoopBlocked(true);
+            setIssueReason("missing_server_session");
             return;
           }
         }
-        // In non-JSDOM browsers, verify Clerk actually wrote the __session cookie
-        // before navigating so proxy.ts will not bounce back to /login.
-        if (
-          typeof document !== "undefined" &&
-          typeof navigator !== "undefined" &&
-          !navigator.userAgent.toLowerCase().includes("jsdom")
-        ) {
-          await new Promise((resolve) => window.setTimeout(resolve, 60));
-          if (!document.cookie.includes("__session=")) {
-            setLoopBlocked(true);
-            return;
-          }
+
+        const res = await fetch("/api/v1/auth/session", {
+          method: "GET",
+          credentials: "include",
+          cache: "no-store",
+        });
+        if (!res.ok) {
+          setIssueReason("missing_server_session");
+          return;
+        }
+        const payload = (await res.json()) as { authenticated?: boolean };
+        if (!payload.authenticated) {
+          setIssueReason("missing_server_session");
+          return;
         }
       } catch {
-        setLoopBlocked(true);
+        setIssueReason("missing_server_session");
         return;
       }
 
+      writeRedirectAttempts(currentAttempts.count + 1);
       navigateToTarget(redirectTo, (url) => router.replace(url));
     },
     [getToken, isLoaded, isSignedIn, redirectTo, router],
@@ -408,7 +418,7 @@ function useClerkSessionRedirect(redirectTo: string) {
       }
     } finally {
       setResetting(false);
-      setLoopBlocked(false);
+      setIssueReason(null);
     }
     navigateToTarget("/login", (url) => router.replace(url));
   }, [clerk, router]);
@@ -416,7 +426,7 @@ function useClerkSessionRedirect(redirectTo: string) {
   return {
     isLoaded,
     isSignedIn,
-    loopBlocked,
+    issueReason,
     resetting,
     handleResetSession: () => void handleResetSession(),
     handleRetrySync: () => void syncAndNavigate(true),
@@ -445,10 +455,11 @@ export function ClerkSignInClient() {
   if (sessionState.isLoaded && sessionState.isSignedIn) {
     return (
       <ClerkAuthFrame>
-        {sessionState.loopBlocked ? (
+        {sessionState.issueReason ? (
           <ClerkSessionSyncIssueCard
             href={redirectTo}
             resetting={sessionState.resetting}
+            reason={sessionState.issueReason}
             onResetSession={sessionState.handleResetSession}
             onRetrySync={sessionState.handleRetrySync}
           />
@@ -478,10 +489,11 @@ export function ClerkSignUpClient() {
   if (sessionState.isLoaded && sessionState.isSignedIn) {
     return (
       <ClerkAuthFrame>
-        {sessionState.loopBlocked ? (
+        {sessionState.issueReason ? (
           <ClerkSessionSyncIssueCard
             href="/dashboard"
             resetting={sessionState.resetting}
+            reason={sessionState.issueReason}
             onResetSession={sessionState.handleResetSession}
             onRetrySync={sessionState.handleRetrySync}
           />
