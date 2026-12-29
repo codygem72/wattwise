@@ -4,6 +4,7 @@ import {
   getUserAnalyticsReport,
   type AnalyticsServiceResponse,
 } from "@/lib/analytics/analytics-service";
+import { listAnomalies } from "@/lib/analytics/anomaly-service";
 import { calculateAnalyticsReport } from "@/lib/analytics/consumption";
 import { getOwnProfile } from "@/lib/auth/profile-service";
 import { requireAuthenticatedUser } from "@/lib/auth/session";
@@ -24,12 +25,19 @@ export default async function AnalyticsPage() {
     preferredCurrency = profileRes.preferred_currency;
   }
 
-  const analyticsRes = await getUserAnalyticsReport(
-    supabase,
-    user.id,
-    { preset: "all" },
-    preferredCurrency,
-  ).catch(() => null);
+  const [analyticsRes, anomaliesRes] = await Promise.all([
+    getUserAnalyticsReport(
+      supabase,
+      user.id,
+      { preset: "all" },
+      preferredCurrency,
+    ).catch(() => null),
+    listAnomalies(supabase, user.id, {
+      status: "open",
+      page: 1,
+      pageSize: 25,
+    }).catch(() => null),
+  ]);
 
   if (analyticsRes) {
     initialData =
@@ -59,6 +67,7 @@ export default async function AnalyticsPage() {
     >
       <AnalyticsWorkspace
         initialData={initialData}
+        initialAnomalies={anomaliesRes?.anomalies ?? []}
         initialError={initialError}
       />
     </AppShell>

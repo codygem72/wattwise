@@ -14,6 +14,7 @@ import {
 import {
   ConsumptionTrendChart,
   ExpenseTrendChart,
+  type ChartAnomalyInput,
 } from "@/components/analytics/consumption-charts";
 import { MetricCard } from "@/components/shared/metric-card";
 import { EmptyState, ErrorState } from "@/components/shared/state-views";
@@ -50,11 +51,13 @@ const PRESET_OPTIONS: Array<{ value: AnalyticsPreset; label: string }> = [
 
 export interface AnalyticsWorkspaceProps {
   initialData: AnalyticsServiceResponse;
+  initialAnomalies?: readonly ChartAnomalyInput[];
   initialError?: string | null;
 }
 
 export function AnalyticsWorkspace({
   initialData,
+  initialAnomalies = [],
   initialError = null,
 }: AnalyticsWorkspaceProps) {
   const [data, setData] = React.useState<AnalyticsServiceResponse>(initialData);
@@ -322,6 +325,7 @@ export function AnalyticsWorkspace({
         <ConsumptionTrendChart
           series={series}
           rangeLabel={rangeLabel}
+          anomalies={initialAnomalies}
           loading={loading}
           error={error}
         />
@@ -329,6 +333,7 @@ export function AnalyticsWorkspace({
           series={series}
           currency={summary.activeCurrency}
           rangeLabel={rangeLabel}
+          anomalies={initialAnomalies}
           loading={loading}
           error={error}
         />

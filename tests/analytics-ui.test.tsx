@@ -114,4 +114,49 @@ describe("AnalyticsWorkspace UI", () => {
       );
     });
   });
+
+  it("highlights anomalies in distinct severity colors and supports click-to-inspect controls", () => {
+    const initialReport = calculateAnalyticsReport(SAMPLE_BILLS, {
+      preferredCurrency: "INR",
+    });
+
+    render(
+      <AnalyticsWorkspace
+        initialData={{
+          report: initialReport,
+          rangeLabel: "All verified periods",
+          appliedRange: { preset: "all" },
+        }}
+        initialAnomalies={[
+          {
+            bill_id: "b2",
+            severity: "high",
+            deviation_percent: 78.4,
+            evidence: {
+              explanation: "Daily average spiked 78.4% above historical baseline.",
+            },
+          },
+        ]}
+      />,
+    );
+
+    const anomalyButtons = screen.getAllByTestId("anomaly-jump-button");
+    expect(anomalyButtons).toHaveLength(2);
+    expect(anomalyButtons[0]).toHaveTextContent("1 Anomaly flagged");
+
+    fireEvent.click(anomalyButtons[0]);
+
+    const inspector = screen.getByTestId("chart-period-inspector");
+    expect(inspector).toHaveTextContent("High anomaly (+78.4%)");
+    expect(
+      within(inspector).getByRole("link", { name: "Inspect alert" }),
+    ).toHaveAttribute("href", "/anomalies");
+
+    fireEvent.click(
+      within(inspector).getByRole("button", { name: "Clear pinned period" }),
+    );
+    expect(
+      screen.queryByTestId("chart-period-inspector"),
+    ).not.toBeInTheDocument();
+  });
 });

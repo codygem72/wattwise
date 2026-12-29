@@ -112,7 +112,7 @@ export default async function DashboardPage() {
         {
           status: "open",
           page: 1,
-          pageSize: 5,
+          pageSize: 20,
         },
         allBills,
       ).catch(() => null),
@@ -251,11 +251,16 @@ export default async function DashboardPage() {
         </section>
 
         <div className="grid gap-6 lg:grid-cols-2">
-          <ConsumptionTrendChart series={series} rangeLabel={rangeLabel} />
+          <ConsumptionTrendChart
+            series={series}
+            rangeLabel={rangeLabel}
+            anomalies={openAnomaliesList}
+          />
           <ExpenseTrendChart
             series={series}
             currency={summary.activeCurrency}
             rangeLabel={rangeLabel}
+            anomalies={openAnomaliesList}
           />
         </div>
 
