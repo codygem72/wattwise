@@ -142,11 +142,11 @@ function buildTimeWarpLut(config: ShatterConfig): TimeWarpLut {
   const stepMs = maxMs / steps;
   const cumulativeSec = new Float32Array(steps + 1);
 
-  const slowDepth = clamp(config.slowMotionStrength, 0, 0.85) * 0.88;
-  const minSpeed = 1 - slowDepth; // ~0.51x at slowMotionStrength = 0.55
-  const slowEntryStart = Math.max(160, config.breakupStart * 0.9);
-  const slowPeakEnd = config.totalDuration * 0.56;
-  const recoveryEnd = config.totalDuration * 0.95;
+  const slowDepth = clamp(config.slowMotionStrength, 0, 0.85) * 0.94;
+  const minSpeed = 1 - slowDepth; // ~0.48x at slowMotionStrength = 0.55
+  const slowEntryStart = Math.max(160, config.breakupStart * 0.95);
+  const slowPeakEnd = config.totalDuration * 0.62;
+  const recoveryEnd = config.totalDuration * 0.96;
 
   const evalTimeScale = (ms: number): number => {
     if (ms <= slowEntryStart) {
@@ -154,16 +154,15 @@ function buildTimeWarpLut(config: ShatterConfig): TimeWarpLut {
     }
     if (ms < slowPeakEnd) {
       const p = (ms - slowEntryStart) / Math.max(1, slowPeakEnd - slowEntryStart);
-      // Drop smoothly down to minSpeed and hover gently
-      const bell = Math.sin(Math.min(1, p * 1.35) * Math.PI * 0.5);
+      const bell = Math.sin(Math.min(1, p * 1.45) * Math.PI * 0.5);
       return 1.0 - (1.0 - minSpeed) * bell;
     }
     if (ms < recoveryEnd) {
       const p = (ms - slowPeakEnd) / Math.max(1, recoveryEnd - slowPeakEnd);
       const ease = 0.5 - 0.5 * Math.cos(Math.PI * p);
-      return minSpeed + (1.35 - minSpeed) * ease;
+      return minSpeed + (0.95 - minSpeed) * ease;
     }
-    return 1.35;
+    return 0.95;
   };
 
   let accum = 0;
@@ -311,9 +310,9 @@ function evaluateFragmentState(
 
   const x = x0 + frag.velocity[0] * lateralDecay;
 
-  // Gentle suspended start that builds apparent downward acceleration naturally as time passes
+  // Gentle suspended start that builds apparent downward acceleration gradually as time passes
   const gEffective = BASE_GRAVITY_PX_S2 * config.gravityStrength * frag.gravityScale;
-  const fallAccelerationBoost = 0.65 + 0.55 * clamp(t / 1.4, 0, 1);
+  const fallAccelerationBoost = 0.55 + 0.45 * clamp(t / 2.2, 0, 1);
   const y =
     y0 +
     frag.velocity[1] * lateralDecay -
@@ -334,7 +333,7 @@ function evaluateFragmentState(
   // Only fade subtly near the end of lifetime; primarily let shards fall naturally below viewport
   const lifeProgress = localWallMs / frag.lifetimeMs;
   const alpha =
-    lifeProgress < 0.88 ? 1 : clamp(1 - (lifeProgress - 0.88) / 0.12, 0, 1);
+    lifeProgress < 0.9 ? 1 : clamp(1 - (lifeProgress - 0.9) / 0.1, 0, 1);
 
   // Depth-aware bottom exit frustum check so shards clear completely before cleanup
   const depthFromCam = Math.max(40, camZ - z);
