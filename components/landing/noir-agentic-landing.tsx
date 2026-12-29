@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useAuth, useUser } from "@clerk/nextjs";
 import { ArrowRight, ArrowUpRight, Check, Copy, Loader2 } from "lucide-react";
 import { useClerkAvailable } from "@/components/theme/clerk-themed-provider";
+import { useGlassShatter } from "@/components/shared/glass-shatter";
 import { LazyImage } from "@/components/shared/lazy-image";
 import { HolographicTelemetryCard } from "@/components/landing/holographic-telemetry-card";
 import PillNav from "@/components/ui/pill-nav";
@@ -1169,6 +1170,7 @@ export function NoirAgenticLanding({
   userEmail: initialEmail = null,
 }: NoirAgenticLandingProps) {
   const { theme } = useTheme();
+  const { triggerShatter } = useGlassShatter();
   const clerkAvailable = useClerkAvailable();
   const [clientAuth, setClientAuth] = React.useState<{
     isAuth: boolean;
@@ -1178,9 +1180,14 @@ export function NoirAgenticLanding({
 
   const isAuthenticated = clientAuth ? clientAuth.isAuth : initialAuth;
   const userEmail = clientAuth ? clientAuth.email : initialEmail;
+  const primaryActionHref = isAuthenticated ? "/dashboard" : "/login";
 
-  const markNavPending = React.useCallback(
-    (key: string, event: React.MouseEvent<HTMLAnchorElement>) => {
+  const handlePrimaryCtaClick = React.useCallback(
+    (
+      key: string,
+      href: string,
+      event: React.MouseEvent<HTMLAnchorElement>,
+    ) => {
       if (
         event.metaKey ||
         event.ctrlKey ||
@@ -1190,9 +1197,21 @@ export function NoirAgenticLanding({
       ) {
         return;
       }
-      setPendingNavKey(key);
+
+      const started = triggerShatter({
+        href,
+        originX: event.clientX,
+        originY: event.clientY,
+        sourceEl: event.currentTarget,
+        onStart: () => setPendingNavKey(key),
+      });
+      if (started) {
+        event.preventDefault();
+      } else {
+        setPendingNavKey(key);
+      }
     },
-    [],
+    [triggerShatter],
   );
 
   React.useEffect(() => {
@@ -1477,9 +1496,11 @@ export function NoirAgenticLanding({
               {({ p }) => (
                 <div className="flex items-center gap-2">
                   <Link
-                    href={isAuthenticated ? "/dashboard" : "/login"}
+                    href={primaryActionHref}
                     prefetch={true}
-                    onClick={(e) => markNavPending("nav-cta", e)}
+                    onClick={(e) =>
+                      handlePrimaryCtaClick("nav-cta", primaryActionHref, e)
+                    }
                     aria-busy={pendingNavKey === "nav-cta"}
                     className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-3 font-mono text-[11px] font-semibold tracking-wide text-[var(--ww-text)] underline decoration-[#CDF22B] decoration-2 underline-offset-4 transition-colors hover:bg-[var(--ww-surface-hover)]"
                   >
@@ -1615,9 +1636,11 @@ export function NoirAgenticLanding({
                 >
                   {({ p }) => (
                     <Link
-                      href={isAuthenticated ? "/dashboard" : "/login"}
+                      href={primaryActionHref}
                       prefetch={true}
-                      onClick={(e) => markNavPending("hero-cta", e)}
+                      onClick={(e) =>
+                        handlePrimaryCtaClick("hero-cta", primaryActionHref, e)
+                      }
                       aria-busy={pendingNavKey === "hero-cta"}
                       className="inline-flex h-10 items-center gap-2 rounded border border-[#08090B]/15 bg-[var(--primary)] px-5 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--primary-foreground)] shadow-sm transition-colors hover:bg-[var(--ww-lime-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                     >
@@ -2699,9 +2722,11 @@ export function NoirAgenticLanding({
                     <span>{copiedUrl ? "Copied URL" : "Copy Live URL"}</span>
                   </button>
                   <Link
-                    href={isAuthenticated ? "/dashboard" : "/login"}
+                    href={primaryActionHref}
                     prefetch={true}
-                    onClick={(e) => markNavPending("acc-cta", e)}
+                    onClick={(e) =>
+                      handlePrimaryCtaClick("acc-cta", primaryActionHref, e)
+                    }
                     aria-busy={pendingNavKey === "acc-cta"}
                     className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[var(--primary)] px-4 text-xs font-semibold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--ww-lime-hover)]"
                   >

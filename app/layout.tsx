@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Caveat, Inter, JetBrains_Mono } from "next/font/google";
 import Script from "next/script";
+import { GlassShatterProvider } from "@/components/shared/glass-shatter";
 import { TelemetryElectricityBackdrop } from "@/components/shared/telemetry-electricity-backdrop";
 import { ClerkThemedProvider } from "@/components/theme/clerk-themed-provider";
 import { ThemeProvider } from "@/components/theme/theme-provider";
@@ -65,7 +66,11 @@ export default function RootLayout({
         <ThemeProvider initialTheme="light" initialPreference="auto">
           <ClerkThemedProvider enabled={clerkEnabled}>
             <TelemetryElectricityBackdrop />
-            <ToastProvider>{children}</ToastProvider>
+            <GlassShatterProvider>
+              <div id="wattwise-shatter-stage" className="min-h-screen">
+                <ToastProvider>{children}</ToastProvider>
+              </div>
+            </GlassShatterProvider>
           </ClerkThemedProvider>
         </ThemeProvider>
       </body>
