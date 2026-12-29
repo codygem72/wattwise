@@ -124,72 +124,6 @@ function easeOutCubic(t: number): number {
   return 1 - inv * inv * inv;
 }
 
-/**
- * Computes a monotonic time-warp LUT mapping wall-clock ms -> integrated physical seconds:
- * - 0..breakupStart: crisp 1.0x responsive impact & crack expansion
- * - breakupStart..56% duration: smooth cosine dip into cinematic slow motion (suspended floating feel)
- * - 56%..100% duration: smooth recovery ramp accelerating gravity cleanly off-screen
- */
-interface TimeWarpLut {
-  maxMs: number;
-  stepMs: number;
-  cumulativeSec: Float32Array;
-}
-
-function buildTimeWarpLut(config: ShatterConfig): TimeWarpLut {
-  const maxMs = Math.max(1000, config.totalDuration * 1.25);
-  const steps = 160;
-  const stepMs = maxMs / steps;
-  const cumulativeSec = new Float32Array(steps + 1);
-
-  const slowDepth = clamp(config.slowMotionStrength, 0, 0.85) * 0.94;
-  const minSpeed = 1 - slowDepth; // ~0.48x at slowMotionStrength = 0.55
-  const slowEntryStart = Math.max(160, config.breakupStart * 0.95);
-  const slowPeakEnd = config.totalDuration * 0.62;
-  const recoveryEnd = config.totalDuration * 0.96;
-
-  const evalTimeScale = (ms: number): number => {
-    if (ms <= slowEntryStart) {
-      return 1.0;
-    }
-    if (ms < slowPeakEnd) {
-      const p = (ms - slowEntryStart) / Math.max(1, slowPeakEnd - slowEntryStart);
-      const bell = Math.sin(Math.min(1, p * 1.45) * Math.PI * 0.5);
-      return 1.0 - (1.0 - minSpeed) * bell;
-    }
-    if (ms < recoveryEnd) {
-      const p = (ms - slowPeakEnd) / Math.max(1, recoveryEnd - slowPeakEnd);
-      const ease = 0.5 - 0.5 * Math.cos(Math.PI * p);
-      return minSpeed + (0.95 - minSpeed) * ease;
-    }
-    return 0.95;
-  };
-
-  let accum = 0;
-  cumulativeSec[0] = 0;
-  for (let i = 1; i <= steps; i++) {
-    const tMid = (i - 0.5) * stepMs;
-    accum += (evalTimeScale(tMid) * stepMs) / 1000;
-    cumulativeSec[i] = accum;
-  }
-
-  return { maxMs, stepMs, cumulativeSec };
-}
-
-function sampleWarpedSeconds(lut: TimeWarpLut, ms: number): number {
-  if (ms <= 0) return 0;
-  const clamped = Math.min(ms, lut.maxMs);
-  const idxFloat = clamped / lut.stepMs;
-  const idx = Math.min(
-    lut.cumulativeSec.length - 2,
-    Math.max(0, Math.floor(idxFloat)),
-  );
-  const frac = idxFloat - idx;
-  return (
-    lut.cumulativeSec[idx] * (1 - frac) + lut.cumulativeSec[idx + 1] * frac
-  );
-}
-
 function buildPerspectiveMatrix(
   out: Float32Array,
   fovRad: number,
@@ -251,7 +185,6 @@ function writeModelMatrix(
 function evaluateFragmentState(
   frag: ShatterFragment,
   elapsedMs: number,
-  lut: TimeWarpLut,
   config: ShatterConfig,
   camZ: number,
   tanHalfFov: number,
@@ -298,34 +231,45 @@ function evaluateFragmentState(
     };
   }
 
-  // Dilated physics elapsed seconds since this shard detached
-  const t = Math.max(
-    0,
-    sampleWarpedSeconds(lut, elapsedMs) -
-      sampleWarpedSeconds(lut, frag.releaseTimeMs),
-  );
+  // Separate shatter/separation clock from independent gravity/falling clock:
+  // - shatterSpeed (0.35) slows down outward breakup, forward float, and initial 3D rotation
+  // - fallSpeed (1.0) preserves original gravity, downward velocity, and falling acceleration
+  const tRaw = localWallMs / 1000;
+  const shatterScale = clamp(config.shatterSpeed, 0.1, 2.0);
+  const fallScale = clamp(config.fallSpeed, 0.1, 2.5);
+  const tShatter = tRaw * shatterScale;
+  const tFall = tRaw * fallScale;
 
   const dragK = clamp(config.airResistance, 0, 0.45);
-  const lateralDecay = dragK > 0.001 ? (1 - Math.exp(-dragK * 2.2 * t)) / (dragK * 2.2) : t;
+  const shatterDecay =
+    dragK > 0.001
+      ? (1 - Math.exp(-dragK * 2.2 * tShatter)) / (dragK * 2.2)
+      : tShatter;
 
-  const x = x0 + frag.velocity[0] * lateralDecay;
+  const x = x0 + frag.velocity[0] * shatterDecay;
 
-  // Gentle suspended start that builds apparent downward acceleration gradually as time passes
+  // Original gravity & falling acceleration (not multiplied by shatterSpeed)
   const gEffective = BASE_GRAVITY_PX_S2 * config.gravityStrength * frag.gravityScale;
-  const fallAccelerationBoost = 0.55 + 0.45 * clamp(t / 2.2, 0, 1);
+  const fallAccelerationBoost = 0.65 + 0.55 * clamp(tFall / 1.4, 0, 1);
   const y =
     y0 +
-    frag.velocity[1] * lateralDecay -
-    0.5 * gEffective * fallAccelerationBoost * t * t;
+    frag.velocity[1] * shatterDecay -
+    0.5 * gEffective * fallAccelerationBoost * tFall * tFall;
 
-  // Genuine 3D forward motion toward camera; capped safely ahead of near plane
-  const rawZ = z0 + frag.velocity[2] * lateralDecay;
+  // Genuine 3D forward motion toward camera during separation; capped safely ahead of near plane
+  const rawZ = z0 + frag.velocity[2] * shatterDecay;
   const z = Math.min(camZ * 0.66, rawZ);
 
-  // Subtle rotational damping over flight time
+  // Slow initial 3D rotation during breakup, blending smoothly toward natural fall tumble
+  const rotBlend = 0.5 - 0.5 * Math.cos(Math.PI * clamp(tRaw / 1.5, 0, 1));
+  const effectiveRotTime =
+    tRaw * (shatterScale + (fallScale - shatterScale) * rotBlend * 0.72);
   const damp = frag.angularDamping;
   const rotTime =
-    damp > 0.001 ? ((1 - Math.exp(-damp * 1.4 * t)) / (damp * 1.4)) * 0.7 + t * 0.3 : t;
+    damp > 0.001
+      ? ((1 - Math.exp(-damp * 1.4 * effectiveRotTime)) / (damp * 1.4)) * 0.7 +
+        effectiveRotTime * 0.3
+      : effectiveRotTime;
   const rx = frag.initialRotation[0] + frag.angularVelocity[0] * rotTime;
   const ry = frag.initialRotation[1] + frag.angularVelocity[1] * rotTime;
   const rz = frag.initialRotation[2] + frag.angularVelocity[2] * rotTime;
@@ -333,7 +277,7 @@ function evaluateFragmentState(
   // Only fade subtly near the end of lifetime; primarily let shards fall naturally below viewport
   const lifeProgress = localWallMs / frag.lifetimeMs;
   const alpha =
-    lifeProgress < 0.9 ? 1 : clamp(1 - (lifeProgress - 0.9) / 0.1, 0, 1);
+    lifeProgress < 0.88 ? 1 : clamp(1 - (lifeProgress - 0.88) / 0.12, 0, 1);
 
   // Depth-aware bottom exit frustum check so shards clear completely before cleanup
   const depthFromCam = Math.max(40, camZ - z);
@@ -630,7 +574,6 @@ function createCanvas2DFallbackRenderer(
   captured: CapturedViewportTexture,
   fracture: SpiderwebFracture,
   config: ShatterConfig,
-  lut: TimeWarpLut,
 ): ShatterRendererHandle {
   webglCanvas.style.display = "none";
   const ctx = crackCanvas.getContext("2d");
@@ -658,7 +601,6 @@ function createCanvas2DFallbackRenderer(
         const state = evaluateFragmentState(
           frag,
           elapsedMs,
-          lut,
           config,
           camZ,
           tanHalfFov,
@@ -757,7 +699,6 @@ export function createGlassShatterRenderer(
   const vw = fracture.viewport.width;
   const vh = fracture.viewport.height;
   const dpr = captured.dpr;
-  const lut = buildTimeWarpLut(config);
 
   crackCanvas.width = Math.max(1, Math.round(vw * dpr));
   crackCanvas.height = Math.max(1, Math.round(vh * dpr));
@@ -783,7 +724,6 @@ export function createGlassShatterRenderer(
       captured,
       fracture,
       config,
-      lut,
     );
   }
 
@@ -804,7 +744,6 @@ export function createGlassShatterRenderer(
       captured,
       fracture,
       config,
-      lut,
     );
   }
 
@@ -821,7 +760,6 @@ export function createGlassShatterRenderer(
       captured,
       fracture,
       config,
-      lut,
     );
   }
 
@@ -919,7 +857,6 @@ export function createGlassShatterRenderer(
         const state = evaluateFragmentState(
           slice.fragment,
           elapsedMs,
-          lut,
           config,
           camZ,
           tanHalfFov,

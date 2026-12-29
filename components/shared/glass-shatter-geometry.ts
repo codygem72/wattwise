@@ -24,6 +24,10 @@ export interface ShatterConfig {
   releaseWindow: number;
   /** Intensity of middle slow-motion time dilation (0 = linear, 0.55 = lush slow-mo, max 0.85) */
   slowMotionStrength: number;
+  /** Independent speed multiplier for shattering, separation, and outward movement (0.35 = slow-mo breakup) */
+  shatterSpeed: number;
+  /** Independent speed multiplier for gravity and falling physics (1.0 = original natural fall) */
+  fallSpeed: number;
   /** Downward gravity scale factor (0.75 = ~1420 px/s^2 weighted fall) */
   gravityStrength: number;
   /** Forward +Z depth impulse strength toward camera lens */
@@ -57,17 +61,19 @@ export interface ShatterConfig {
 export const SHATTER_PRESETS: Record<ShatterPreset, Partial<ShatterConfig>> = {
   cinematic: {
     preset: "cinematic",
-    totalDuration: 6200,
-    duration: 6200,
-    crackDuration: 250,
-    breakupStart: 250,
-    breakupDelay: 250,
-    releaseWindow: 1100,
+    totalDuration: 4600,
+    duration: 4600,
+    crackDuration: 450,
+    breakupStart: 700,
+    breakupDelay: 700,
+    releaseWindow: 1500,
     slowMotionStrength: 0.55,
-    gravityStrength: 0.36,
-    forwardDepthStrength: 0.85,
-    rotationStrength: 0.38,
-    airResistance: 0.16,
+    shatterSpeed: 0.35,
+    fallSpeed: 1.0,
+    gravityStrength: 0.75,
+    forwardDepthStrength: 1.2,
+    rotationStrength: 0.7,
+    airResistance: 0.12,
     reflectionStrength: 0.65,
     fragmentCount: 280,
     edgeThickness: 1.5,
@@ -82,6 +88,8 @@ export const SHATTER_PRESETS: Record<ShatterPreset, Partial<ShatterConfig>> = {
     breakupDelay: 140,
     releaseWindow: 210,
     slowMotionStrength: 0.15,
+    shatterSpeed: 1.0,
+    fallSpeed: 1.0,
     gravityStrength: 1.45,
     forwardDepthStrength: 1.15,
     rotationStrength: 1.0,
@@ -95,17 +103,19 @@ export const SHATTER_PRESETS: Record<ShatterPreset, Partial<ShatterConfig>> = {
 
 export const DEFAULT_SHATTER_CONFIG: ShatterConfig = {
   preset: "cinematic",
-  totalDuration: 6200,
-  duration: 6200,
-  crackDuration: 250,
-  breakupStart: 250,
-  breakupDelay: 250,
-  releaseWindow: 1100,
+  totalDuration: 4600,
+  duration: 4600,
+  crackDuration: 450,
+  breakupStart: 700,
+  breakupDelay: 700,
+  releaseWindow: 1500,
   slowMotionStrength: 0.55,
-  gravityStrength: 0.36,
-  forwardDepthStrength: 0.85,
-  rotationStrength: 0.38,
-  airResistance: 0.16,
+  shatterSpeed: 0.35,
+  fallSpeed: 1.0,
+  gravityStrength: 0.75,
+  forwardDepthStrength: 1.2,
+  rotationStrength: 0.7,
+  airResistance: 0.12,
   reflectionStrength: 0.65,
   fragmentCount: 280,
   edgeThickness: 1.5,
@@ -720,59 +730,62 @@ export function generateSpiderwebFracture(
     const jDirX = dirX * cosJ - dirY * sinJ;
     const jDirY = dirX * sinJ + dirY * cosJ;
 
-    // Slow, cinematic lateral spread & natural vertical arcs (some lift gently before falling,
-    // others drift diagonally downward right away)
+    // Restrained lateral spread & natural vertical arcs (some lift gently before falling,
+    // others drift diagonally downward right away); scaled at runtime by shatterSpeed
     const baseLateralSpeed =
-      (36 + rand() * 78) *
+      (68 + rand() * 145) *
       nearBoost *
       config.shatterStrength /
-      Math.pow(mass, 0.34);
+      Math.pow(mass, 0.32);
 
     const vx =
       jDirX * baseLateralSpeed +
-      (rand() - 0.5) * (isSmall ? 48 : 24);
+      (rand() - 0.5) * (isSmall ? 85 : 42);
 
-    const liftsUpward = rand() > 0.42 || distRatio < 0.25;
+    // About half lift gently on breakup before gravity takes over; half drift diagonally downward
+    const liftsUpward = rand() > 0.44 || distRatio < 0.25;
     const verticalBurst = liftsUpward
-      ? 32 + rand() * 72 * nearBoost
-      : -(12 + rand() * 44);
+      ? 55 + rand() * 125 * nearBoost
+      : -(20 + rand() * 75);
     const vy =
-      -jDirY * baseLateralSpeed * 0.6 +
+      -jDirY * baseLateralSpeed * 0.65 +
       verticalBurst / Math.pow(mass, 0.25);
 
-    // Extended forward float toward camera; hero shards drift closer at a stately pace
-    const baseDepth = config.forwardDepthStrength * 205;
+    // Distinct 3D depth velocities: most approach gently; hero shards glide close to camera
+    const baseDepth = config.forwardDepthStrength * 265;
     const vz = isHeroNearShard
-      ? baseDepth * (1.18 + rand() * 0.4)
-      : baseDepth * (0.26 + rand() * 0.56) * (0.45 + nearBoost * 0.75) / Math.pow(mass, 0.32);
+      ? baseDepth * (1.25 + rand() * 0.45)
+      : baseDepth * (0.28 + rand() * 0.62) * (0.45 + nearBoost * 0.75) / Math.pow(mass, 0.32);
 
-    // Graceful, slow-motion 3D rotation
+    // Elegant, heavy rotation (smaller splinters tumble faster, large glass pieces rotate stately)
     const spinBase =
-      (isLarge ? 0.52 : isSmall ? 1.85 : 1.0) *
-      (0.55 + rand() * 0.8) *
+      (isLarge ? 0.65 : isSmall ? 2.2 : 1.25) *
+      (0.55 + rand() * 0.85) *
       config.rotationStrength;
-    const wx = (rand() > 0.5 ? 1 : -1) * spinBase * (0.4 + rand() * 0.75);
-    const wy = (rand() > 0.5 ? 1 : -1) * spinBase * (0.4 + rand() * 0.8);
-    const wz = (rand() > 0.5 ? 1 : -1) * spinBase * (0.2 + rand() * 0.5);
+    const wx = (rand() > 0.5 ? 1 : -1) * spinBase * (0.4 + rand() * 0.8);
+    const wy = (rand() > 0.5 ? 1 : -1) * spinBase * (0.4 + rand() * 0.85);
+    const wz = (rand() > 0.5 ? 1 : -1) * spinBase * (0.22 + rand() * 0.55);
 
     // Release sequence: center splinters first, mid wave next, heavy large shards linger attached longer
-    const heavyHoldDelay = isLarge ? 110 + rand() * 220 : 0;
+    const heavyHoldDelay = isLarge ? 120 + rand() * 240 : 0;
     const waveOffset =
       Math.pow(distRatio, 0.86) * config.releaseWindow +
       heavyHoldDelay +
       rand() * 95;
     const releaseTimeMs = config.breakupStart + waveOffset;
 
+    // Individual gravity multiplier & lifetime so small splinters fall out earlier and
+    // larger glass fragments drift slower and cross the lower half last
     const gravityScale = isSmall
-      ? 1.1 + rand() * 0.22
+      ? 1.12 + rand() * 0.25
       : isLarge
-        ? 0.72 + rand() * 0.2
-        : 0.9 + rand() * 0.22;
+        ? 0.78 + rand() * 0.22
+        : 0.92 + rand() * 0.24;
 
-    const totalRunWindow = Math.max(1200, config.totalDuration - releaseTimeMs);
+    const totalRunWindow = Math.max(800, config.totalDuration - releaseTimeMs);
     const lifetimeMs = isSmall
-      ? clamp(totalRunWindow * (0.55 + rand() * 0.2), 950, totalRunWindow)
-      : totalRunWindow * (0.96 + rand() * 0.04);
+      ? clamp(totalRunWindow * (0.58 + rand() * 0.22), 620, totalRunWindow)
+      : totalRunWindow * (0.94 + rand() * 0.06);
 
     const uvs: Point2D[] = vertices.map((p) => ({
       x: clamp(p.x / width, 0, 1),
