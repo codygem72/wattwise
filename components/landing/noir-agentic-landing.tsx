@@ -7,7 +7,8 @@ import { ArrowRight, ArrowUpRight, Check, Copy, Loader2 } from "lucide-react";
 import { useClerkAvailable } from "@/components/theme/clerk-themed-provider";
 import { LazyImage } from "@/components/shared/lazy-image";
 import { HolographicTelemetryCard } from "@/components/landing/holographic-telemetry-card";
-import { ThemeToggle } from "@/components/theme/theme-provider";
+import PillNav from "@/components/ui/pill-nav";
+import { ThemeToggle, useTheme } from "@/components/theme/theme-provider";
 import { cn } from "@/lib/utils";
 
 export interface NoirAgenticLandingProps {
@@ -1167,6 +1168,7 @@ export function NoirAgenticLanding({
   isAuthenticated: initialAuth,
   userEmail: initialEmail = null,
 }: NoirAgenticLandingProps) {
+  const { theme } = useTheme();
   const clerkAvailable = useClerkAvailable();
   const [clientAuth, setClientAuth] = React.useState<{
     isAuth: boolean;
@@ -1431,34 +1433,35 @@ export function NoirAgenticLanding({
             id="nav-links"
             controller={controller}
             isHero
-            dimW={236}
-            dimH={28}
+            dimW={280}
+            dimH={36}
             className="hidden md:block"
           >
-            {({ p }) => (
-              <div className="flex items-center gap-5 text-xs font-medium text-[var(--ww-text-muted)]">
-                {[
-                  { id: "about", label: "About", start: 0.2 },
-                  { id: "engine", label: "Engine", start: 0.36 },
-                  { id: "matrix", label: "Matrix", start: 0.52 },
-                  { id: "access", label: "Access", start: 0.68 },
-                ].map((navItem) => (
-                  <button
-                    key={navItem.id}
-                    type="button"
-                    onClick={() => handleSmoothNav(navItem.id)}
-                    className="transition-colors hover:text-[var(--ww-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-                  >
-                    <TypedBuildText
-                      text={navItem.label}
-                      progress={p}
-                      start={navItem.start}
-                      end={navItem.start + 0.24}
-                      showCaret={false}
-                    />
-                  </button>
-                ))}
-              </div>
+            {() => (
+              <PillNav
+                ariaLabel="Section navigation"
+                items={[
+                  { id: "about", label: "About" },
+                  { id: "engine", label: "Engine" },
+                  { id: "matrix", label: "Matrix" },
+                  { id: "access", label: "Access" },
+                ]}
+                onItemClick={(item) => {
+                  if (item.id) {
+                    handleSmoothNav(item.id);
+                  }
+                }}
+                theme={theme}
+                size="sm"
+                surface="none"
+                itemStyle="pill"
+                hoverEffect="fill"
+                indicator="dot"
+                highlightColor="#CDF22B"
+                highlightTextColor="#08090B"
+                collapse="never"
+                intro={false}
+              />
             )}
           </AgentBuildable>
 
