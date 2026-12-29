@@ -294,6 +294,7 @@ export function HolographicTelemetryCard({
         gl = canvasEl.getContext("webgl", {
           alpha: false,
           antialias: false,
+          preserveDrawingBuffer: true,
           powerPreference: "high-performance",
         });
       } catch {

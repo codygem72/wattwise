@@ -82,9 +82,9 @@ describe("GlassShatter", () => {
 
     expect(screen.getByTestId("glass-crack-svg")).toBeInTheDocument();
 
-    // Advances past the 32ms route push so the next page loads behind the glass
+    // Advances past the ~90ms rAF warm-up so the next page loads behind the glass
     act(() => {
-      vi.advanceTimersByTime(40);
+      vi.advanceTimersByTime(160);
     });
     expect(mockPush).toHaveBeenCalledWith("/login");
 
@@ -111,7 +111,7 @@ describe("GlassShatter", () => {
     expect(screen.getByTestId("glass-shatter-overlay")).toBeInTheDocument();
 
     act(() => {
-      vi.advanceTimersByTime(40);
+      vi.advanceTimersByTime(160);
     });
     expect(mockPush).toHaveBeenCalledWith("/dashboard");
 
@@ -120,7 +120,7 @@ describe("GlassShatter", () => {
         SHATTER_CRACK_DURATION_MS +
           SHATTER_FALL_DURATION_MS +
           SHATTER_CLEANUP_BUFFER_MS +
-          100,
+          250,
       );
     });
     expect(

@@ -39,6 +39,7 @@ export interface CrackPath {
   durationMs: number;
   strokeWidth: number;
   opacity: number;
+  length: number;
 }
 
 export interface ShatterGeometry {
@@ -89,6 +90,11 @@ function round1(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
+function easeOutCubic(t: number): number {
+  const inv = 1 - clamp(t, 0, 1);
+  return 1 - inv * inv * inv;
+}
+
 function computeCentroid(points: readonly Point2D[]): Point2D {
   let sx = 0;
   let sy = 0;
@@ -102,8 +108,16 @@ function computeCentroid(points: readonly Point2D[]): Point2D {
   };
 }
 
+function polylineLength(points: readonly Point2D[]): number {
+  let len = 0;
+  for (let i = 1; i < points.length; i++) {
+    len += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+  }
+  return Math.max(16, Math.round(len));
+}
+
 /**
- * Generates ~36-42 sharp, irregular triangular and polygonal glass shards
+ * Generates ~33-38 sharp, irregular triangular and polygonal glass shards
  * radiating outward from `(originX, originY)` plus matching fracture crack paths.
  */
 export function generateGlassShards(
@@ -119,7 +133,7 @@ export function generateGlassShards(
   const oy = clamp(originY, 8, height - 8);
   const rand = createPrng(seed);
 
-  const rays = 11;
+  const rays = 10;
   const maxDist =
     Math.hypot(Math.max(ox, width - ox), Math.max(oy, height - oy)) + 140;
   const minDim = Math.min(width, height);
@@ -128,7 +142,7 @@ export function generateGlassShards(
   const angles: number[] = [];
   const step = (Math.PI * 2) / rays;
   for (let i = 0; i < rays; i++) {
-    const jitter = (rand() - 0.5) * step * 0.48;
+    const jitter = (rand() - 0.5) * step * 0.46;
     angles.push(i * step + jitter);
   }
   angles.sort((a, b) => a - b);
@@ -193,11 +207,11 @@ export function generateGlassShards(
     const p3a = ring3[i];
     const p3b = ring3[next];
 
-    // Inner ring (11 sharp triangles meeting at click origin)
+    // Inner ring (10 sharp triangles meeting at click origin)
     pushShard([originPt, p1a, p1b], 0);
 
-    // Middle ring: alternate/randomly split quads into sharp triangles (~17-19 shards)
-    const splitMiddle = i % 3 !== 1 || rand() > 0.35;
+    // Middle ring: split ~60-70% of quads diagonally into sharp triangles (~16-17 shards)
+    const splitMiddle = i % 3 !== 1 || rand() > 0.3;
     if (splitMiddle) {
       if (rand() > 0.5) {
         pushShard([p1a, p2a, p2b], 1);
@@ -205,10 +219,11 @@ export function generateGlassShards(
         cracks.push({
           id: `crack-diag-${i}`,
           d: `M ${round1(p1a.x)} ${round1(p1a.y)} L ${round1(p2b.x)} ${round1(p2b.y)}`,
-          delayMs: 95 + Math.round(rand() * 80),
+          delayMs: 80 + Math.round(rand() * 75),
           durationMs: 170,
-          strokeWidth: 1.05,
-          opacity: 0.72,
+          strokeWidth: 1.15,
+          opacity: 0.78,
+          length: polylineLength([p1a, p2b]),
         });
       } else {
         pushShard([p1a, p2a, p1b], 1);
@@ -216,17 +231,18 @@ export function generateGlassShards(
         cracks.push({
           id: `crack-diag-${i}`,
           d: `M ${round1(p2a.x)} ${round1(p2a.y)} L ${round1(p1b.x)} ${round1(p1b.y)}`,
-          delayMs: 95 + Math.round(rand() * 80),
+          delayMs: 80 + Math.round(rand() * 75),
           durationMs: 170,
-          strokeWidth: 1.05,
-          opacity: 0.72,
+          strokeWidth: 1.15,
+          opacity: 0.78,
+          length: polylineLength([p2a, p1b]),
         });
       }
     } else {
       pushShard([p1a, p2a, p2b, p1b], 1);
     }
 
-    // Outer ring (11 large irregular shards extending past viewport bounds)
+    // Outer ring (10 large irregular edge polygons extending past viewport bounds)
     pushShard([p2a, p3a, p3b, p2b], 2);
 
     // Primary radial fracture line spreading outward from exact click point
@@ -238,31 +254,35 @@ export function generateGlassShards(
       x: (p1a.x + p2a.x) * 0.5 + (rand() - 0.5) * 6,
       y: (p1a.y + p2a.y) * 0.5 + (rand() - 0.5) * 6,
     };
+    const rayPts = [originPt, mid1, p1a, mid2, p2a, p3a];
     cracks.push({
       id: `crack-ray-${i}`,
       d: `M ${round1(ox)} ${round1(oy)} L ${round1(mid1.x)} ${round1(mid1.y)} L ${round1(p1a.x)} ${round1(p1a.y)} L ${round1(mid2.x)} ${round1(mid2.y)} L ${round1(p2a.x)} ${round1(p2a.y)} L ${round1(p3a.x)} ${round1(p3a.y)}`,
-      delayMs: Math.round(rand() * 45),
+      delayMs: Math.round(rand() * 35),
       durationMs: 220 + Math.round(rand() * 55),
-      strokeWidth: 1.35 + rand() * 0.55,
-      opacity: 0.92,
+      strokeWidth: 1.5 + rand() * 0.6,
+      opacity: 0.96,
+      length: polylineLength(rayPts),
     });
 
     // Cross stress rings connecting radial fractures
     cracks.push({
       id: `crack-ring1-${i}`,
       d: `M ${round1(p1a.x)} ${round1(p1a.y)} L ${round1(p1b.x)} ${round1(p1b.y)}`,
-      delayMs: 70 + Math.round(rand() * 65),
+      delayMs: 65 + Math.round(rand() * 60),
       durationMs: 165,
-      strokeWidth: 1.15,
-      opacity: 0.84,
+      strokeWidth: 1.25,
+      opacity: 0.88,
+      length: polylineLength([p1a, p1b]),
     });
     cracks.push({
       id: `crack-ring2-${i}`,
       d: `M ${round1(p2a.x)} ${round1(p2a.y)} L ${round1(p2b.x)} ${round1(p2b.y)}`,
-      delayMs: 120 + Math.round(rand() * 75),
+      delayMs: 110 + Math.round(rand() * 70),
       durationMs: 175,
-      strokeWidth: 1.0,
-      opacity: 0.68,
+      strokeWidth: 1.1,
+      opacity: 0.72,
+      length: polylineLength([p2a, p2b]),
     });
   }
 
@@ -285,7 +305,11 @@ function sanitizeCloneNode(node: HTMLElement): void {
     }
     el.style.animation = "none";
     el.style.transition = "none";
-    // Freeze any live canvas/video elements as clean dark/glass frames
+    // Strip heavy multi-layer backdrop blurs & filters so 34 GPU shards never stall Safari
+    el.style.backdropFilter = "none";
+    el.style.setProperty("-webkit-backdrop-filter", "none");
+    el.style.willChange = "auto";
+
     if (el.tagName === "CANVAS") {
       try {
         const canvasEl = el as HTMLCanvasElement;
@@ -299,7 +323,7 @@ function sanitizeCloneNode(node: HTMLElement): void {
           el.replaceWith(img);
         }
       } catch {
-        // Ignore tainted or WebGL buffers without preserveDrawingBuffer
+        // Ignore unavailable or tainted canvas buffers
       }
     }
   }
@@ -307,7 +331,7 @@ function sanitizeCloneNode(node: HTMLElement): void {
 
 /**
  * Builds one lightweight frozen DOM snapshot of the currently visible viewport
- * so 38-42 shards can clone it rapidly without duplicating offscreen sections.
+ * so shards can render quickly without cloning offscreen sections or blurs.
  */
 function buildViewportSnapshotTemplate(
   vw: number,
@@ -345,7 +369,11 @@ function buildViewportSnapshotTemplate(
     rect: DOMRect;
   }> = [];
 
-  const pruneChildren = (sourceParent: HTMLElement, targetParent: HTMLElement, depth: number) => {
+  const pruneChildren = (
+    sourceParent: HTMLElement,
+    targetParent: HTMLElement,
+    depth: number,
+  ) => {
     for (const child of Array.from(sourceParent.children)) {
       if (!(child instanceof HTMLElement)) continue;
       if (child.tagName === "SCRIPT" || child.tagName === "STYLE") continue;
@@ -356,10 +384,7 @@ function buildViewportSnapshotTemplate(
       }
 
       const rect = child.getBoundingClientRect();
-      if (
-        computed.position === "sticky" ||
-        computed.position === "fixed"
-      ) {
+      if (computed.position === "sticky" || computed.position === "fixed") {
         if (rect.bottom >= -20 && rect.top <= vh + 20) {
           const clonedSticky = child.cloneNode(true) as HTMLElement;
           sanitizeCloneNode(clonedSticky);
@@ -414,250 +439,299 @@ function buildViewportSnapshotTemplate(
   return wrapper;
 }
 
+interface ShardPhysics {
+  tx: number;
+  kickY: number;
+  fallDist: number;
+  tz: number;
+  rx: number;
+  ry: number;
+  rz: number;
+  spinDeg: number;
+  waveDelayMs: number;
+  durationMs: number;
+}
+
 interface ActiveShatterState {
   id: number;
+  href: string;
+  isLightMode: boolean;
   geometry: ShatterGeometry;
   snapshotTemplate: HTMLElement | null;
 }
 
 function GlassShatterOverlay({
   shatter,
+  onNavigate,
   onComplete,
 }: {
   shatter: ActiveShatterState;
+  onNavigate: (href: string) => void;
   onComplete: (id: number) => void;
 }) {
   const crackGroupRef = React.useRef<SVGGElement | null>(null);
   const flashRef = React.useRef<SVGCircleElement | null>(null);
   const crackSvgRef = React.useRef<SVGSVGElement | null>(null);
+  const solidCoverRef = React.useRef<HTMLDivElement | null>(null);
+  const shardLayerRef = React.useRef<HTMLDivElement | null>(null);
   const shardRefs = React.useRef<(HTMLDivElement | null)[]>([]);
-  const sheenRefs = React.useRef<(SVGPolygonElement | null)[]>([]);
+  const sheenRefs = React.useRef<(HTMLDivElement | null)[]>([]);
 
   React.useLayoutEffect(() => {
-    const runningAnimations: Animation[] = [];
-    const { shards } = shatter.geometry;
-
-    // 1. Animate crack paths radially outward from click/tap point (~0.3s)
-    const crackPaths = crackGroupRef.current?.querySelectorAll("path") ?? [];
-    crackPaths.forEach((path, index) => {
-      const crackMeta = shatter.geometry.cracks[index];
-      let len = 420;
-      try {
-        if (typeof path.getTotalLength === "function") {
-          len = Math.max(40, path.getTotalLength());
-        }
-      } catch {
-        len = 420;
-      }
-      path.style.strokeDasharray = `${len}`;
-      path.style.strokeDashoffset = `${len}`;
-
-      if (typeof path.animate === "function") {
-        const anim = path.animate(
-          [{ strokeDashoffset: len }, { strokeDashoffset: 0 }],
-          {
-            duration: crackMeta?.durationMs ?? 220,
-            delay: crackMeta?.delayMs ?? 0,
-            easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-            fill: "forwards",
-          },
-        );
-        runningAnimations.push(anim);
-      } else {
-        path.style.strokeDashoffset = "0";
-      }
-    });
-
-    if (flashRef.current && typeof flashRef.current.animate === "function") {
-      runningAnimations.push(
-        flashRef.current.animate(
-          [
-            { opacity: 0.9, transform: "scale(0.2)" },
-            { opacity: 0, transform: "scale(1.6)" },
-          ],
-          {
-            duration: 210,
-            easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-            fill: "forwards",
-          },
-        ),
-      );
-    }
-
-    if (crackSvgRef.current && typeof crackSvgRef.current.animate === "function") {
-      runningAnimations.push(
-        crackSvgRef.current.animate([{ opacity: 1 }, { opacity: 0 }], {
-          delay: SHATTER_CRACK_DURATION_MS - 20,
-          duration: 180,
-          easing: "ease-out",
-          fill: "forwards",
-        }),
-      );
-    }
-
-    // 2. Populate each shard with a fast clone of the pruned viewport template & animate fall (~1.2s)
+    const { shards, cracks, viewport } = shatter.geometry;
     const rand = createPrng(shatter.id);
-    const { height: vh } = shatter.geometry.viewport;
+    const { height: vh } = viewport;
 
-    shards.forEach((shard, index) => {
-      const shardEl = shardRefs.current[index];
-      if (!shardEl) return;
+    // Put frozen intact snapshot into the un-cracked cover immediately so frame 0 paints in <5ms
+    if (
+      solidCoverRef.current &&
+      shatter.snapshotTemplate &&
+      solidCoverRef.current.childElementCount === 0
+    ) {
+      solidCoverRef.current.appendChild(shatter.snapshotTemplate.cloneNode(true));
+    }
 
-      const contentHost = shardEl.firstElementChild as HTMLElement | null;
-      if (contentHost && shatter.snapshotTemplate && contentHost.childElementCount === 0) {
-        contentHost.appendChild(shatter.snapshotTemplate.cloneNode(true));
-      }
-
-      const spreadImpulse = (1 - shard.distRatio * 0.45) * (55 + rand() * 85);
-      const tx = round1(shard.dirX * spreadImpulse + (rand() - 0.5) * 44);
-      const kickY = round1(shard.dirY * (24 + rand() * 32) - (14 + rand() * 24));
-      const fallDist = round1(vh * (0.78 + rand() * 0.55));
-      const tz = round1((1 - shard.distRatio) * 90 + (rand() - 0.5) * 110);
-
-      const rx = round1((rand() - 0.5) * 1.4);
-      const ry = round1((rand() - 0.5) * 1.4);
-      const rz = round1((rand() - 0.5) * 0.9);
-      const spinDeg = round1((rand() > 0.5 ? 1 : -1) * (18 + rand() * 44));
-
-      const waveDelay =
-        SHATTER_CRACK_DURATION_MS - 25 + Math.round(shard.distRatio * 75);
-      const duration = SHATTER_FALL_DURATION_MS + Math.round((rand() - 0.5) * 160);
-
-      if (typeof shardEl.animate === "function") {
-        // Parabolic gravity curve using linear keyframe progression
-        const anim = shardEl.animate(
-          [
-            {
-              offset: 0,
-              transform: `perspective(1100px) translate3d(0px, 0px, 0px) rotate3d(${rx}, ${ry}, ${rz}, 0deg)`,
-              opacity: 1,
-            },
-            {
-              offset: 0.24,
-              transform: `perspective(1100px) translate3d(${round1(tx * 0.34)}px, ${round1(kickY + fallDist * 0.08)}px, ${round1(tz * 0.45)}px) rotate3d(${rx}, ${ry}, ${rz}, ${round1(spinDeg * 0.26)}deg)`,
-              opacity: 1,
-            },
-            {
-              offset: 0.65,
-              transform: `perspective(1100px) translate3d(${round1(tx * 0.74)}px, ${round1(kickY + fallDist * 0.46)}px, ${round1(tz * 0.9)}px) rotate3d(${rx}, ${ry}, ${rz}, ${round1(spinDeg * 0.68)}deg)`,
-              opacity: 0.82,
-            },
-            {
-              offset: 1,
-              transform: `perspective(1100px) translate3d(${tx}px, ${round1(kickY + fallDist)}px, ${round1(tz * 1.15)}px) rotate3d(${rx}, ${ry}, ${rz}, ${spinDeg}deg)`,
-              opacity: 0,
-            },
-          ],
-          {
-            delay: waveDelay,
-            duration,
-            easing: "linear",
-            fill: "forwards",
-          },
-        );
-        runningAnimations.push(anim);
-      }
-
-      const sheenEl = sheenRefs.current[index];
-      if (sheenEl && typeof sheenEl.animate === "function") {
-        runningAnimations.push(
-          sheenEl.animate(
-            [
-              { offset: 0, opacity: 0.16 },
-              { offset: 0.25, opacity: 0.55 },
-              { offset: 0.65, opacity: 0.35 },
-              { offset: 1, opacity: 0 },
-            ],
-            {
-              delay: waveDelay,
-              duration,
-              easing: "ease-out",
-              fill: "forwards",
-            },
-          ),
-        );
-      }
+    // Prepare deterministic 3D fall physics immediately; populate shard DOM clones
+    // in small 12-shard batches across frames 1-3 so frame 0 cracks never stutter.
+    const shardPhysics: ShardPhysics[] = shards.map((shard) => {
+      const spreadImpulse = (1 - shard.distRatio * 0.42) * (65 + rand() * 95);
+      return {
+        tx: round1(shard.dirX * spreadImpulse + (rand() - 0.5) * 48),
+        kickY: round1(shard.dirY * (26 + rand() * 34) - (18 + rand() * 26)),
+        fallDist: round1(vh * (0.86 + rand() * 0.52)),
+        tz: round1((1 - shard.distRatio) * 95 + (rand() - 0.5) * 110),
+        rx: round1((rand() - 0.5) * 1.45),
+        ry: round1((rand() - 0.5) * 1.45),
+        rz: round1((rand() - 0.5) * 0.9),
+        spinDeg: round1((rand() > 0.5 ? 1 : -1) * (20 + rand() * 44)),
+        waveDelayMs: Math.round(shard.distRatio * 85),
+        durationMs: SHATTER_FALL_DURATION_MS + Math.round((rand() - 0.5) * 150),
+      };
     });
 
-    const totalMs =
+    const batchSize = 12;
+    let populatedCount = 0;
+    const populateNextBatch = () => {
+      if (!shatter.snapshotTemplate) {
+        populatedCount = shards.length;
+        return;
+      }
+      if (populatedCount >= shards.length) return;
+      const limit = Math.min(shards.length, populatedCount + batchSize);
+      for (let i = populatedCount; i < limit; i++) {
+        const shardEl = shardRefs.current[i];
+        const contentHost = shardEl?.firstElementChild as HTMLElement | null;
+        if (contentHost && contentHost.childElementCount === 0) {
+          contentHost.appendChild(shatter.snapshotTemplate.cloneNode(true));
+        }
+      }
+      populatedCount = limit;
+    };
+
+    const crackPaths = Array.from(
+      crackGroupRef.current?.querySelectorAll("path") ?? [],
+    );
+
+    let rafId = 0;
+    let lastNow: number | null = null;
+    let elapsedMs = 0;
+    let navigated = false;
+    let shardsRevealed = false;
+
+    const crackStartOffset = 0;
+    const fallStartTime = SHATTER_CRACK_DURATION_MS;
+    const totalEndTime =
       SHATTER_CRACK_DURATION_MS +
       SHATTER_FALL_DURATION_MS +
-      SHATTER_CLEANUP_BUFFER_MS +
-      80;
-    const timer = window.setTimeout(() => {
-      onComplete(shatter.id);
-    }, totalMs);
+      SHATTER_CLEANUP_BUFFER_MS;
 
-    return () => {
-      window.clearTimeout(timer);
-      for (const anim of runningAnimations) {
-        anim.cancel();
+    const step = (now: number) => {
+      if (lastNow === null) {
+        lastNow = now;
+        populateNextBatch();
+        rafId = window.requestAnimationFrame(step);
+        return;
+      }
+
+      // Populate remaining shard clones incrementally during the crack spread frames
+      populateNextBatch();
+
+      // Clamp frame delta to <=34ms so Next.js route mounting or Safari layer upload
+      // never skips or telescopes the 0.3s cracks or 1.2s falling shards.
+      const rawDt = Math.max(0, now - lastNow);
+      lastNow = now;
+      const dt = Math.min(rawDt, 34);
+      elapsedMs += dt;
+
+      // Trigger destination route transition silently after shards have warmed up
+      if (!navigated && populatedCount >= shards.length && elapsedMs >= 90) {
+        navigated = true;
+        onNavigate(shatter.href);
+      }
+
+      // Phase 1: Thin white cracks spread outward from exact click/tap origin (~0.3s)
+      const crackT = elapsedMs - crackStartOffset;
+      crackPaths.forEach((path, idx) => {
+        const meta = cracks[idx];
+        if (!meta) return;
+        const p = clamp(
+          (crackT - meta.delayMs) / Math.max(1, meta.durationMs),
+          0,
+          1,
+        );
+        const eased = easeOutCubic(p);
+        path.style.strokeDashoffset = `${round1(meta.length * (1 - eased))}`;
+      });
+
+      if (flashRef.current) {
+        const fp = clamp(crackT / 220, 0, 1);
+        const fe = easeOutCubic(fp);
+        flashRef.current.style.opacity = `${round1(0.88 * (1 - fp))}`;
+        flashRef.current.style.transform = `scale(${round1(0.2 + fe * 1.45)})`;
+      }
+
+      // Fade crack lines softly once shards begin falling apart
+      if (crackSvgRef.current && elapsedMs >= fallStartTime) {
+        const fadeP = clamp((elapsedMs - fallStartTime) / 180, 0, 1);
+        crackSvgRef.current.style.opacity = `${round1(1 - fadeP)}`;
+      }
+
+      // Phase 2: Reveal irregular clipped shards & step 3D gravity tumble (~1.2s)
+      if (elapsedMs >= fallStartTime) {
+        if (!shardsRevealed) {
+          shardsRevealed = true;
+          if (shardLayerRef.current) {
+            shardLayerRef.current.style.opacity = "1";
+          }
+          if (solidCoverRef.current) {
+            solidCoverRef.current.style.display = "none";
+          }
+        }
+
+        const fallElapsed = elapsedMs - fallStartTime;
+        for (let i = 0; i < shards.length; i++) {
+          const shardEl = shardRefs.current[i];
+          const phys = shardPhysics[i];
+          if (!shardEl || !phys) continue;
+
+          const p = clamp(
+            (fallElapsed - phys.waveDelayMs) / phys.durationMs,
+            0,
+            1,
+          );
+          if (p <= 0) continue;
+
+          // Parabolic gravity arc (initial radial impulse + accelerating downward g*p^2)
+          const grav = p * p;
+          const lin = easeOutCubic(p);
+          const x = round1(phys.tx * lin);
+          const y = round1(phys.kickY * lin + phys.fallDist * grav);
+          const z = round1(phys.tz * p);
+          const deg = round1(phys.spinDeg * p);
+          const opacity =
+            p < 0.7 ? 1 : round1(1 - (p - 0.7) / 0.3);
+
+          shardEl.style.transform = `perspective(1050px) translate3d(${x}px, ${y}px, ${z}px) rotate3d(${phys.rx}, ${phys.ry}, ${phys.rz}, ${deg}deg)`;
+          shardEl.style.opacity = `${opacity}`;
+
+          const sheenEl = sheenRefs.current[i];
+          if (sheenEl) {
+            const glint =
+              p < 0.35
+                ? 0.14 + (p / 0.35) * 0.42
+                : Math.max(0, 0.56 * (1 - (p - 0.35) / 0.65));
+            sheenEl.style.opacity = `${round1(glint)}`;
+          }
+        }
+      }
+
+      if (elapsedMs < totalEndTime) {
+        rafId = window.requestAnimationFrame(step);
+      } else {
+        onComplete(shatter.id);
       }
     };
-  }, [shatter, onComplete]);
+
+    rafId = window.requestAnimationFrame(step);
+
+    return () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+      }
+    };
+  }, [shatter, onNavigate, onComplete]);
 
   const { shards, cracks, origin, viewport } = shatter.geometry;
+  const edgeStrokeColor = shatter.isLightMode
+    ? "rgba(8, 9, 11, 0.55)"
+    : "rgba(255, 255, 255, 0.88)";
 
   return (
     <div
       data-testid="glass-shatter-overlay"
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 z-[9999] overflow-hidden select-none"
-      style={{ contain: "strict" }}
     >
-      {/* Glass shards layer */}
-      {shards.map((shard, index) => (
-        <div
-          key={shard.id}
-          ref={(el) => {
-            shardRefs.current[index] = el;
-          }}
-          data-testid="glass-shard"
-          className="pointer-events-none fixed inset-0"
-          style={{
-            clipPath: shard.clipPath,
-            WebkitClipPath: shard.clipPath,
-            transformOrigin: `${shard.centroid.x}px ${shard.centroid.y}px`,
-            willChange: "transform, opacity",
-            contain: "layout style paint",
-          }}
-        >
-          {/* Pruned frozen view layer */}
-          <div className="pointer-events-none h-full w-full" />
+      {/* Intact frozen viewport shown cleanly during 0.3s fracture build-up */}
+      <div
+        ref={solidCoverRef}
+        className="pointer-events-none fixed inset-0 z-[2]"
+      />
 
-          {/* Slight white glass edge highlight & subtle catch-light */}
-          <svg
-            viewBox={`0 0 ${viewport.width} ${viewport.height}`}
-            preserveAspectRatio="none"
-            className="pointer-events-none fixed inset-0 h-full w-full"
+      {/* Shattered irregular glass shards (pre-warmed at 0.001 behind cover, revealed at 0.3s) */}
+      <div
+        ref={shardLayerRef}
+        className="pointer-events-none fixed inset-0 z-[1]"
+        style={{ opacity: 0.001 }}
+      >
+        {shards.map((shard, index) => (
+          <div
+            key={shard.id}
+            ref={(el) => {
+              shardRefs.current[index] = el;
+            }}
+            data-testid="glass-shard"
+            className="pointer-events-none fixed inset-0"
+            style={{
+              clipPath: shard.clipPath,
+              WebkitClipPath: shard.clipPath,
+              transformOrigin: `${shard.centroid.x}px ${shard.centroid.y}px`,
+              willChange: "transform, opacity",
+            }}
           >
-            <defs>
-              <linearGradient
-                id={`glass-glint-${shatter.id}-${index}`}
-                x1="0%"
-                y1="0%"
-                x2="100%"
-                y2="100%"
-              >
-                <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.32" />
-                <stop offset="45%" stopColor="#FFFFFF" stopOpacity="0.06" />
-                <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.22" />
-              </linearGradient>
-            </defs>
-            <polygon
+            {/* Pruned frozen view layer */}
+            <div className="pointer-events-none h-full w-full" />
+
+            {/* White diagonal specular catch-light */}
+            <div
               ref={(el) => {
                 sheenRefs.current[index] = el;
               }}
-              points={shard.svgPoints}
-              fill={`url(#glass-glint-${shatter.id}-${index})`}
-              stroke="rgba(255, 255, 255, 0.58)"
-              strokeWidth="1.6"
-              strokeLinejoin="round"
-              style={{ opacity: 0.12 }}
+              className="pointer-events-none absolute inset-0"
+              style={{
+                opacity: 0.14,
+                background:
+                  "linear-gradient(135deg, rgba(255,255,255,0.45) 0%, rgba(255,255,255,0.04) 48%, rgba(255,255,255,0.28) 100%)",
+              }}
             />
-          </svg>
-        </div>
-      ))}
+
+            {/* Razor-sharp edge highlight */}
+            <svg
+              viewBox={`0 0 ${viewport.width} ${viewport.height}`}
+              preserveAspectRatio="none"
+              className="pointer-events-none absolute inset-0 h-full w-full"
+            >
+              <polygon
+                points={shard.svgPoints}
+                fill="none"
+                stroke={edgeStrokeColor}
+                strokeWidth="3"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </div>
+        ))}
+      </div>
 
       {/* Phase 1 thin white crack lines radiating from exact click/tap point */}
       <svg
@@ -665,14 +739,18 @@ function GlassShatterOverlay({
         data-testid="glass-crack-svg"
         viewBox={`0 0 ${viewport.width} ${viewport.height}`}
         preserveAspectRatio="none"
-        className="pointer-events-none fixed inset-0 h-full w-full"
+        className="pointer-events-none fixed inset-0 z-[3] h-full w-full"
       >
         <circle
           ref={flashRef}
           cx={origin.x}
           cy={origin.y}
           r={24}
-          fill="rgba(255, 255, 255, 0.85)"
+          fill={
+            shatter.isLightMode
+              ? "rgba(8, 9, 11, 0.25)"
+              : "rgba(255, 255, 255, 0.88)"
+          }
           style={{
             transformBox: "fill-box",
             transformOrigin: "center",
@@ -685,11 +763,22 @@ function GlassShatterOverlay({
               key={crack.id}
               d={crack.d}
               fill="none"
-              stroke="rgba(255, 255, 255, 0.94)"
+              stroke={
+                shatter.isLightMode
+                  ? "rgba(255, 255, 255, 0.96)"
+                  : "rgba(255, 255, 255, 0.95)"
+              }
               strokeWidth={crack.strokeWidth}
               strokeLinecap="round"
               strokeLinejoin="round"
-              style={{ opacity: crack.opacity }}
+              strokeDasharray={crack.length}
+              strokeDashoffset={crack.length}
+              style={{
+                opacity: crack.opacity,
+                filter: shatter.isLightMode
+                  ? "drop-shadow(0 0 1.5px rgba(8, 9, 11, 0.72))"
+                  : "drop-shadow(0 0 2px rgba(255, 255, 255, 0.45))",
+              }}
             />
           ))}
         </g>
@@ -709,16 +798,7 @@ export function GlassShatterProvider({
   const [activeShatter, setActiveShatter] =
     React.useState<ActiveShatterState | null>(null);
   const shatterIdRef = React.useRef(1);
-  const navTimerRef = React.useRef<number | null>(null);
   const isShatteringRef = React.useRef(false);
-
-  React.useEffect(() => {
-    return () => {
-      if (navTimerRef.current !== null) {
-        window.clearTimeout(navTimerRef.current);
-      }
-    };
-  }, []);
 
   // Dismiss any active shatter immediately on browser Back/Forward so history stays crisp
   React.useEffect(() => {
@@ -730,6 +810,13 @@ export function GlassShatterProvider({
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
   }, []);
+
+  const handleNavigate = React.useCallback(
+    (href: string) => {
+      router.push(href);
+    },
+    [router],
+  );
 
   const handleComplete = React.useCallback((id: number) => {
     setActiveShatter((prev) => {
@@ -760,7 +847,7 @@ export function GlassShatterProvider({
       let resolvedX = typeof originX === "number" && originX > 0 ? originX : 0;
       let resolvedY = typeof originY === "number" && originY > 0 ? originY : 0;
 
-      if ((resolvedX === 0 && resolvedY === 0) && sourceEl) {
+      if (resolvedX === 0 && resolvedY === 0 && sourceEl) {
         const rect = sourceEl.getBoundingClientRect();
         resolvedX = rect.left + rect.width / 2;
         resolvedY = rect.top + rect.height / 2;
@@ -773,28 +860,24 @@ export function GlassShatterProvider({
       const id = ++shatterIdRef.current;
       const snapshotTemplate = buildViewportSnapshotTemplate(vw, vh);
       const geometry = generateGlassShards(vw, vh, resolvedX, resolvedY, id * 7919);
+      const isLightMode =
+        typeof document !== "undefined" &&
+        document.documentElement.dataset.theme !== "dark" &&
+        !document.documentElement.classList.contains("dark");
 
       isShatteringRef.current = true;
       onStart?.();
       setActiveShatter({
         id,
+        href,
+        isLightMode,
         geometry,
         snapshotTemplate,
       });
 
-      // Push destination route one frame after mounting frozen snapshot so the next page
-      // renders silently behind the cracking glass and is ready when shards fall at 0.3s.
-      if (navTimerRef.current !== null) {
-        window.clearTimeout(navTimerRef.current);
-      }
-      navTimerRef.current = window.setTimeout(() => {
-        navTimerRef.current = null;
-        router.push(href);
-      }, 32);
-
       return true;
     },
-    [enabled, router],
+    [enabled],
   );
 
   const contextValue = React.useMemo(
@@ -810,6 +893,7 @@ export function GlassShatterProvider({
             <GlassShatterOverlay
               key={activeShatter.id}
               shatter={activeShatter}
+              onNavigate={handleNavigate}
               onComplete={handleComplete}
             />,
             document.body,
