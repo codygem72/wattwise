@@ -20,10 +20,10 @@ import {
 } from "lucide-react";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { AUTH_REDIRECT_STATE_KEY } from "@/components/auth/clerk-auth-frame";
-import { ThemeToggle } from "@/components/theme/theme-provider";
+import { ThemeToggle, useTheme } from "@/components/theme/theme-provider";
 import { Button } from "@/components/ui/button";
 import { TextDecode } from "@/components/ui/motion";
-import { cn } from "@/lib/utils";
+import PillNav from "@/components/ui/pill-nav";
 import type { NavItem } from "@/types";
 
 export const PRIMARY_NAV_ITEMS: readonly NavItem[] = [
@@ -84,9 +84,30 @@ export function AppShell({
   sessionLoading = false,
 }: AppShellProps) {
   const pathname = usePathname();
+  const { theme } = useTheme();
   const currentHref = activeHref ?? pathname ?? "/dashboard";
   const [mobileNavOpen, setMobileNavOpen] = React.useState(false);
   const toggleButtonRef = React.useRef<HTMLButtonElement>(null);
+
+  const activeSidebarHref = React.useMemo(
+    () =>
+      PRIMARY_NAV_ITEMS.find(
+        (item) =>
+          currentHref === item.href ||
+          (item.href !== "/" && currentHref.startsWith(`${item.href}/`)),
+      )?.href,
+    [currentHref],
+  );
+
+  const pillNavItems = React.useMemo(
+    () =>
+      PRIMARY_NAV_ITEMS.map((item) => ({
+        label: item.label,
+        href: item.href,
+        icon: <NavIcon name={item.iconName} />,
+      })),
+    [],
+  );
 
   React.useEffect(() => {
     try {
@@ -113,31 +134,24 @@ export function AppShell({
   }, [mobileNavOpen]);
 
   const renderNavList = (onNavigate?: () => void) => (
-    <nav aria-label="Primary navigation" className="flex flex-col gap-1">
-      {PRIMARY_NAV_ITEMS.map((item) => {
-        const isActive =
-          currentHref === item.href ||
-          (item.href !== "/" && currentHref.startsWith(`${item.href}/`));
-
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            onClick={onNavigate}
-            aria-current={isActive ? "page" : undefined}
-            className={cn(
-              "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-120 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]",
-              isActive
-                ? "border border-[#08090B]/15 bg-[var(--primary)] font-semibold text-[var(--primary-foreground)] shadow-sm"
-                : "text-[var(--ww-text-muted)] hover:bg-[var(--ww-surface-elevated)] hover:text-[var(--ww-text)]",
-            )}
-          >
-            <NavIcon name={item.iconName} />
-            <span>{item.label}</span>
-          </Link>
-        );
-      })}
-    </nav>
+    <PillNav
+      ariaLabel="Primary navigation"
+      items={pillNavItems}
+      activeHref={activeSidebarHref}
+      linkComponent={Link}
+      onItemClick={() => onNavigate?.()}
+      theme={theme}
+      orientation="vertical"
+      size="md"
+      surface="none"
+      itemStyle="pill"
+      hoverEffect="fill"
+      indicator="pill"
+      highlightColor="#CDF22B"
+      highlightTextColor="#08090B"
+      collapse="never"
+      intro={false}
+    />
   );
 
   return (

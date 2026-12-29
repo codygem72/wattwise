@@ -87,4 +87,33 @@ describe('PillNav', () => {
     expect(screen.getByRole('link', { name: 'About' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Engine' })).toBeTruthy();
   });
+
+  it('supports vertical sidebar orientation with active pill highlight', () => {
+    render(
+      <PillNav
+        ariaLabel="Sidebar navigation"
+        orientation="vertical"
+        items={[
+          { label: 'Dashboard', href: '/dashboard' },
+          { label: 'Bills', href: '/bills' },
+        ]}
+        activeHref="/bills"
+        hoverEffect="fill"
+        indicator="pill"
+        highlightColor="#CDF22B"
+        highlightTextColor="#08090B"
+        collapse="never"
+        intro={false}
+      />
+    );
+
+    const nav = screen.getByRole('navigation', { name: 'Sidebar navigation' });
+    expect(nav.getAttribute('data-orientation')).toBe('vertical');
+    expect(nav.style.getPropertyValue('--pn-pill')).toBe('#CDF22B');
+    expect(nav.style.getPropertyValue('--pn-pill-ink')).toBe('#08090B');
+
+    const billsLink = screen.getByRole('link', { name: 'Bills' });
+    expect(billsLink.getAttribute('aria-current')).toBe('page');
+    expect(billsLink.closest('li')?.hasAttribute('data-on')).toBe(true);
+  });
 });
