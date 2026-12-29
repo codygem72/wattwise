@@ -11,7 +11,7 @@ export const ENABLE_GLASS_SHATTER_TRANSITION = true;
 
 export const SHATTER_CRACK_DURATION_MS = 280;
 export const SHATTER_FALL_DURATION_MS = 1200;
-export const SHATTER_WAVE_SPREAD_MS = 260;
+export const SHATTER_WAVE_SPREAD_MS = 240;
 export const SHATTER_CLEANUP_BUFFER_MS = 120;
 
 export interface Point2D {
@@ -19,12 +19,20 @@ export interface Point2D {
   y: number;
 }
 
+export interface ShardBounds {
+  minX: number;
+  minY: number;
+  width: number;
+  height: number;
+}
+
 export interface GlassShard {
   id: string;
   points: Point2D[];
+  bounds: ShardBounds;
   clipPath: string;
   svgPoints: string;
-  centroid: Point2D;
+  localOrigin: Point2D;
   ring: 0 | 1 | 2 | 3;
   /** Radial unit vector away from impact origin */
   dirX: number;
@@ -96,12 +104,16 @@ function easeOutCubic(t: number): number {
   return 1 - inv * inv * inv;
 }
 
-function computeCentroid(points: readonly Point2D[]): Point2D {
+function computeVisibleCentroid(
+  points: readonly Point2D[],
+  vw: number,
+  vh: number,
+): Point2D {
   let sx = 0;
   let sy = 0;
   for (const pt of points) {
-    sx += pt.x;
-    sy += pt.y;
+    sx += clamp(pt.x, 0, vw);
+    sy += clamp(pt.y, 0, vh);
   }
   return {
     x: sx / points.length,
@@ -121,9 +133,9 @@ function polylineLength(points: readonly Point2D[]): number {
 }
 
 /**
- * Generates ~40-44 sharp, irregular spiderweb polygons (dense crater shards near
- * the click origin transitioning to sweeping outer shards) plus matching radial
- * and concentric spiderweb fracture crack paths.
+ * Generates 36 sharp, irregular spiderweb polygons (dense crater shards near
+ * the click origin transitioning to sweeping outer shards) with tight per-shard
+ * bounding boxes for 60fps GPU compositing.
  */
 export function generateGlassShards(
   vw: number,
@@ -138,7 +150,7 @@ export function generateGlassShards(
   const oy = clamp(originY, 8, height - 8);
   const rand = createPrng(seed);
 
-  const rays = 10;
+  const rays = 8;
   const maxDist =
     Math.hypot(Math.max(ox, width - ox), Math.max(oy, height - oy)) + 160;
   const minDim = Math.min(width, height);
@@ -147,7 +159,7 @@ export function generateGlassShards(
   const angles: number[] = [];
   const step = (Math.PI * 2) / rays;
   for (let i = 0; i < rays; i++) {
-    const jitter = (rand() - 0.5) * step * 0.52;
+    const jitter = (rand() - 0.5) * step * 0.5;
     angles.push(i * step + jitter);
   }
   angles.sort((a, b) => a - b);
@@ -163,9 +175,9 @@ export function generateGlassShards(
     const cos = Math.cos(angle);
     const sin = Math.sin(angle);
 
-    const r1 = Math.max(32, minDim * (0.065 + rand() * 0.045));
-    const r2 = Math.max(r1 + 42, minDim * (0.16 + rand() * 0.095));
-    const r3 = Math.max(r2 + 75, minDim * (0.35 + rand() * 0.17));
+    const r1 = Math.max(34, minDim * (0.075 + rand() * 0.05));
+    const r2 = Math.max(r1 + 48, minDim * (0.19 + rand() * 0.1));
+    const r3 = Math.max(r2 + 80, minDim * (0.39 + rand() * 0.18));
     const r4 = maxDist * (0.98 + rand() * 0.14);
 
     ring1.push({ x: ox + cos * r1, y: oy + sin * r1 });
@@ -179,25 +191,46 @@ export function generateGlassShards(
   const cracks: CrackPath[] = [];
 
   const pushShard = (pts: Point2D[], ring: 0 | 1 | 2 | 3) => {
-    const centroid = computeCentroid(pts);
+    const centroid = computeVisibleCentroid(pts, width, height);
     const dx = centroid.x - ox;
     const dy = centroid.y - oy;
     const dist = Math.hypot(dx, dy) || 1;
+
+    // Tight bounding box clamped to viewport with 2px pad so each shard uses minimal GPU memory
+    let rawMinX = Infinity;
+    let rawMinY = Infinity;
+    let rawMaxX = -Infinity;
+    let rawMaxY = -Infinity;
+    for (const p of pts) {
+      if (p.x < rawMinX) rawMinX = p.x;
+      if (p.y < rawMinY) rawMinY = p.y;
+      if (p.x > rawMaxX) rawMaxX = p.x;
+      if (p.y > rawMaxY) rawMaxY = p.y;
+    }
+
+    const minX = clamp(Math.floor(rawMinX) - 2, 0, width - 8);
+    const minY = clamp(Math.floor(rawMinY) - 2, 0, height - 8);
+    const maxX = clamp(Math.ceil(rawMaxX) + 2, minX + 8, width);
+    const maxY = clamp(Math.ceil(rawMaxY) + 2, minY + 8, height);
+    const boxW = Math.max(8, maxX - minX);
+    const boxH = Math.max(8, maxY - minY);
+
     const clipPoints = pts
-      .map((p) => `${round1(p.x)}px ${round1(p.y)}px`)
+      .map((p) => `${round1(p.x - minX)}px ${round1(p.y - minY)}px`)
       .join(", ");
     const svgPoints = pts
-      .map((p) => `${round1(p.x)},${round1(p.y)}`)
+      .map((p) => `${round1(p.x - minX)},${round1(p.y - minY)}`)
       .join(" ");
 
     shards.push({
       id: `shard-${shards.length}`,
       points: pts,
+      bounds: { minX, minY, width: boxW, height: boxH },
       clipPath: `polygon(${clipPoints})`,
       svgPoints,
-      centroid: {
-        x: clamp(centroid.x, 0, width),
-        y: clamp(centroid.y, 0, height),
+      localOrigin: {
+        x: round1(clamp(centroid.x - minX, 0, boxW)),
+        y: round1(clamp(centroid.y - minY, 0, boxH)),
       },
       ring,
       dirX: dx / dist,
@@ -217,19 +250,19 @@ export function generateGlassShards(
     const p4a = ring4[i];
     const p4b = ring4[next];
 
-    // Ring 0: 10 tight crater triangles right around the click origin
+    // Ring 0: 8 tight crater triangles right around the click origin
     pushShard([originPt, p1a, p1b], 0);
 
-    // Ring 1: dense inner-mid shards (split 2 quads -> 12 shards)
-    if (i === 0 || i === 5) {
+    // Ring 1: split 2 opposite quads diagonally into triangles -> 10 shards
+    if (i === 0 || i === 4) {
       if (rand() > 0.5) {
         pushShard([p1a, p2a, p2b], 1);
         pushShard([p1a, p2b, p1b], 1);
         cracks.push({
           id: `crack-d1-${i}`,
           d: `M ${round1(p1a.x)} ${round1(p1a.y)} L ${round1(p2b.x)} ${round1(p2b.y)}`,
-          delayMs: 70 + Math.round(rand() * 45),
-          durationMs: 135,
+          delayMs: 65 + Math.round(rand() * 40),
+          durationMs: 130,
           strokeWidth: 1.1,
           opacity: 0.8,
           length: polylineLength([p1a, p2b]),
@@ -240,8 +273,8 @@ export function generateGlassShards(
         cracks.push({
           id: `crack-d1-${i}`,
           d: `M ${round1(p2a.x)} ${round1(p2a.y)} L ${round1(p1b.x)} ${round1(p1b.y)}`,
-          delayMs: 70 + Math.round(rand() * 45),
-          durationMs: 135,
+          delayMs: 65 + Math.round(rand() * 40),
+          durationMs: 130,
           strokeWidth: 1.1,
           opacity: 0.8,
           length: polylineLength([p2a, p1b]),
@@ -251,15 +284,15 @@ export function generateGlassShards(
       pushShard([p1a, p2a, p2b, p1b], 1);
     }
 
-    // Ring 2: mid-outer shards (split 2 quads -> 12 shards; 44 shards total)
-    if (i === 2 || i === 7) {
+    // Ring 2: split 2 offset quads diagonally into triangles -> 10 shards
+    if (i === 2 || i === 6) {
       pushShard([p2a, p3a, p3b], 2);
       pushShard([p2a, p3b, p2b], 2);
       cracks.push({
         id: `crack-d2-${i}`,
         d: `M ${round1(p2a.x)} ${round1(p2a.y)} L ${round1(p3b.x)} ${round1(p3b.y)}`,
-        delayMs: 105 + Math.round(rand() * 55),
-        durationMs: 145,
+        delayMs: 95 + Math.round(rand() * 50),
+        durationMs: 140,
         strokeWidth: 1.05,
         opacity: 0.76,
         length: polylineLength([p2a, p3b]),
@@ -268,7 +301,7 @@ export function generateGlassShards(
       pushShard([p2a, p3a, p3b, p2b], 2);
     }
 
-    // Ring 3: 10 sweeping outer viewport shards (~44 shards total cleanly inside 30-45!)
+    // Ring 3: 8 outer edge shards (8 + 10 + 10 + 8 = 36 sharp shards total!)
     pushShard([p3a, p4a, p4b, p3b], 3);
 
     // Primary radial spiderweb spine radiating directly from exact impact origin
@@ -277,8 +310,8 @@ export function generateGlassShards(
       id: `crack-ray-${i}`,
       d: `M ${round1(ox)} ${round1(oy)} L ${round1(p1a.x)} ${round1(p1a.y)} L ${round1(p2a.x)} ${round1(p2a.y)} L ${round1(p3a.x)} ${round1(p3a.y)} L ${round1(p4a.x)} ${round1(p4a.y)}`,
       delayMs: Math.round(rand() * 25),
-      durationMs: 175 + Math.round(rand() * 45),
-      strokeWidth: 1.45 + rand() * 0.45,
+      durationMs: 170 + Math.round(rand() * 45),
+      strokeWidth: 1.45 + rand() * 0.4,
       opacity: 0.94,
       length: polylineLength(rayPts),
     });
@@ -287,8 +320,8 @@ export function generateGlassShards(
     cracks.push({
       id: `crack-r1-${i}`,
       d: `M ${round1(p1a.x)} ${round1(p1a.y)} L ${round1(p1b.x)} ${round1(p1b.y)}`,
-      delayMs: 45 + Math.round(rand() * 45),
-      durationMs: 120,
+      delayMs: 40 + Math.round(rand() * 40),
+      durationMs: 115,
       strokeWidth: 1.35,
       opacity: 0.92,
       length: polylineLength([p1a, p1b]),
@@ -296,8 +329,8 @@ export function generateGlassShards(
     cracks.push({
       id: `crack-r2-${i}`,
       d: `M ${round1(p2a.x)} ${round1(p2a.y)} L ${round1(p2b.x)} ${round1(p2b.y)}`,
-      delayMs: 75 + Math.round(rand() * 50),
-      durationMs: 135,
+      delayMs: 70 + Math.round(rand() * 45),
+      durationMs: 130,
       strokeWidth: 1.2,
       opacity: 0.84,
       length: polylineLength([p2a, p2b]),
@@ -305,8 +338,8 @@ export function generateGlassShards(
     cracks.push({
       id: `crack-r3-${i}`,
       d: `M ${round1(p3a.x)} ${round1(p3a.y)} L ${round1(p3b.x)} ${round1(p3b.y)}`,
-      delayMs: 110 + Math.round(rand() * 55),
-      durationMs: 145,
+      delayMs: 105 + Math.round(rand() * 50),
+      durationMs: 140,
       strokeWidth: 1.05,
       opacity: 0.72,
       length: polylineLength([p3a, p3b]),
@@ -325,11 +358,21 @@ function sanitizeCloneNode(node: HTMLElement): void {
   if (node.id) {
     node.removeAttribute("id");
   }
+  const toRemove: Element[] = [];
   const elements = node.querySelectorAll<HTMLElement>("*");
   for (const el of elements) {
     if (el.id) {
       el.removeAttribute("id");
     }
+    if (
+      el.classList.contains("sr-only") ||
+      el.classList.contains("pill-nav__measure") ||
+      el.classList.contains("pill-nav__face-alt")
+    ) {
+      toRemove.push(el);
+      continue;
+    }
+
     el.style.animation = "none";
     el.style.transition = "none";
     el.style.backdropFilter = "none";
@@ -353,11 +396,76 @@ function sanitizeCloneNode(node: HTMLElement): void {
       }
     }
   }
+  for (const rem of toRemove) {
+    rem.remove();
+  }
+}
+
+function stampBlockRects(sourceEl: HTMLElement, clonedEl: HTMLElement): void {
+  const rect = sourceEl.getBoundingClientRect();
+  clonedEl.dataset.sRect = `${Math.round(rect.left)},${Math.round(rect.top)},${Math.round(rect.right)},${Math.round(rect.bottom)}`;
+
+  // Stamp child blocks up to 3 levels inside grid/flex columns so shards can drop untouched cards
+  const walk = (src: Element, dst: Element, depth: number) => {
+    if (depth > 3) return;
+    const srcChildren = src.children;
+    const dstChildren = dst.children;
+    const count = Math.min(srcChildren.length, dstChildren.length);
+    for (let i = 0; i < count; i++) {
+      const sChild = srcChildren[i];
+      const dChild = dstChildren[i];
+      if (!(sChild instanceof HTMLElement) || !(dChild instanceof HTMLElement)) {
+        continue;
+      }
+      const r = sChild.getBoundingClientRect();
+      if (r.width >= 48 && r.height >= 36) {
+        dChild.dataset.sRect = `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.right)},${Math.round(r.bottom)}`;
+      }
+      walk(sChild, dChild, depth + 1);
+    }
+  };
+  walk(sourceEl, clonedEl, 0);
+}
+
+/**
+ * Strips DOM subtrees outside a shard's tight bounding box while preserving fixed
+ * box dimensions so siblings never shift and each shard stays tiny in memory.
+ */
+function pruneCloneForBounds(rootClone: HTMLElement, bounds: ShardBounds): HTMLElement {
+  const maxX = bounds.minX + bounds.width;
+  const maxY = bounds.minY + bounds.height;
+  const annotated = rootClone.querySelectorAll<HTMLElement>("[data-s-rect]");
+
+  for (const block of annotated) {
+    if (!rootClone.contains(block)) continue;
+    const raw = block.dataset.sRect;
+    if (!raw) continue;
+    const parts = raw.split(",");
+    if (parts.length !== 4) continue;
+    const left = Number(parts[0]);
+    const top = Number(parts[1]);
+    const right = Number(parts[2]);
+    const bottom = Number(parts[3]);
+
+    if (
+      right < bounds.minX - 4 ||
+      left > maxX + 4 ||
+      bottom < bounds.minY - 4 ||
+      top > maxY + 4
+    ) {
+      block.style.width = `${Math.max(0, right - left)}px`;
+      block.style.height = `${Math.max(0, bottom - top)}px`;
+      block.style.flexShrink = "0";
+      block.replaceChildren();
+    }
+  }
+
+  return rootClone;
 }
 
 /**
  * Builds one lightweight frozen DOM snapshot of the currently visible viewport
- * so shards can render quickly without cloning offscreen sections or blurs.
+ * with pre-measured block bounds for instant per-shard culling.
  */
 function buildViewportSnapshotTemplate(
   vw: number,
@@ -413,6 +521,7 @@ function buildViewportSnapshotTemplate(
       if (computed.position === "sticky" || computed.position === "fixed") {
         if (rect.bottom >= -20 && rect.top <= vh + 20) {
           const clonedSticky = child.cloneNode(true) as HTMLElement;
+          stampBlockRects(child, clonedSticky);
           sanitizeCloneNode(clonedSticky);
           pinnedNodes.push({ clone: clonedSticky, rect });
         }
@@ -441,6 +550,7 @@ function buildViewportSnapshotTemplate(
         targetParent.appendChild(shallowMain);
       } else {
         const clonedChild = child.cloneNode(true) as HTMLElement;
+        stampBlockRects(child, clonedChild);
         sanitizeCloneNode(clonedChild);
         targetParent.appendChild(clonedChild);
       }
@@ -478,6 +588,9 @@ interface ShardPhysics {
   durationMs: number;
   glarePeakAt: number;
   glarePeakIntensity: number;
+  lastOpacity: number;
+  lastGlare: number;
+  done: boolean;
 }
 
 interface ActiveShatterState {
@@ -527,30 +640,34 @@ function GlassShatterOverlay({
         shard.ring === 0
           ? 0
           : shard.ring === 1
-            ? 55 + Math.round(rand() * 35)
+            ? 50 + Math.round(rand() * 30)
             : shard.ring === 2
-              ? 135 + Math.round(rand() * 55)
-              : 215 + Math.round(rand() * 65);
+              ? 125 + Math.round(rand() * 50)
+              : 195 + Math.round(rand() * 55);
 
       return {
-        tx: round1(shard.dirX * spreadImpulse + (rand() - 0.5) * 68),
+        tx: round1(shard.dirX * spreadImpulse + (rand() - 0.5) * 64),
         kickY: round1(
-          shard.dirY * (34 + rand() * 44) - (24 + rand() * 34),
+          shard.dirY * (32 + rand() * 40) - (22 + rand() * 30),
         ),
         fallDist: round1(vh * (0.85 + rand() * 0.52)),
-        tz: round1(innerBoost * 155 + (rand() - 0.5) * 140),
+        tz: round1(innerBoost * 150 + (rand() - 0.5) * 130),
         rx: round1((rand() - 0.5) * 1.8),
         ry: round1((rand() - 0.5) * 1.8),
         rz: round1((rand() - 0.5) * 1.1),
         spinDeg: round1((rand() > 0.5 ? 1 : -1) * (42 + rand() * 88)),
         waveDelayMs: ringWave,
-        durationMs: SHATTER_FALL_DURATION_MS + Math.round((rand() - 0.5) * 180),
+        durationMs: SHATTER_FALL_DURATION_MS + Math.round((rand() - 0.5) * 160),
         glarePeakAt: 0.18 + rand() * 0.32,
         glarePeakIntensity: 0.45 + rand() * 0.45,
+        lastOpacity: 1,
+        lastGlare: 0.12,
+        done: false,
       };
     });
 
-    const batchSize = 11;
+    // Populate cropped shards in light batches of 6 across frames 1-6 so frame timing stays smooth
+    const batchSize = 6;
     let populatedCount = 0;
     const populateNextBatch = () => {
       if (!shatter.snapshotTemplate) {
@@ -560,10 +677,15 @@ function GlassShatterOverlay({
       if (populatedCount >= shards.length) return;
       const limit = Math.min(shards.length, populatedCount + batchSize);
       for (let i = populatedCount; i < limit; i++) {
+        const shard = shards[i];
         const shardEl = shardRefs.current[i];
         const contentHost = shardEl?.firstElementChild as HTMLElement | null;
-        if (contentHost && contentHost.childElementCount === 0) {
-          contentHost.appendChild(shatter.snapshotTemplate.cloneNode(true));
+        if (contentHost && shard && contentHost.childElementCount === 0) {
+          const croppedTree = pruneCloneForBounds(
+            shatter.snapshotTemplate.cloneNode(true) as HTMLElement,
+            shard.bounds,
+          );
+          contentHost.appendChild(croppedTree);
         }
       }
       populatedCount = limit;
@@ -596,41 +718,48 @@ function GlassShatterOverlay({
 
       populateNextBatch();
 
-      // Clamped delta preserves every crack and crater-wave frame across route commits
+      // Cap delta at 25ms so React navigation work never skips frames
       const rawDt = Math.max(0, now - lastNow);
       lastNow = now;
-      const dt = Math.min(rawDt, 34);
+      const dt = Math.min(rawDt, 25);
       elapsedMs += dt;
 
-      // Trigger destination route silently behind solid cover before center hole opens
-      if (!navigated && populatedCount >= shards.length && elapsedMs >= 110) {
+      // Defer destination transition inside startTransition so it runs concurrently
+      // behind the solid cover once all cropped shards are built
+      if (!navigated && populatedCount >= shards.length && elapsedMs >= 120) {
         navigated = true;
-        onNavigate(shatter.href);
+        React.startTransition(() => {
+          onNavigate(shatter.href);
+        });
       }
 
       // Phase 1 (~0.28s): Rapid spiderweb cracks spread outward + bright starburst flash
-      crackPaths.forEach((path, idx) => {
-        const meta = cracks[idx];
-        if (!meta) return;
-        const p = clamp(
-          (elapsedMs - meta.delayMs) / Math.max(1, meta.durationMs),
-          0,
-          1,
-        );
-        path.style.strokeDashoffset = `${round1(meta.length * (1 - easeOutCubic(p)))}`;
-      });
+      if (elapsedMs <= fallStartTime + 220) {
+        crackPaths.forEach((path, idx) => {
+          const meta = cracks[idx];
+          if (!meta) return;
+          const p = clamp(
+            (elapsedMs - meta.delayMs) / Math.max(1, meta.durationMs),
+            0,
+            1,
+          );
+          path.style.strokeDashoffset = `${round1(meta.length * (1 - easeOutCubic(p)))}`;
+        });
 
-      if (flashRef.current) {
-        const fp = clamp(elapsedMs / 190, 0, 1);
-        const fe = easeOutCubic(fp);
-        flashRef.current.style.opacity = `${round1(0.95 * (1 - fp * fp))}`;
-        flashRef.current.style.transform = `scale(${round1(0.25 + fe * 1.9)})`;
-      }
+        if (flashRef.current) {
+          const fp = clamp(elapsedMs / 180, 0, 1);
+          const fe = easeOutCubic(fp);
+          flashRef.current.style.opacity = `${round1(0.95 * (1 - fp * fp))}`;
+          flashRef.current.style.transform = `scale(${round1(0.25 + fe * 1.9)})`;
+        }
 
-      // Fade global crack overlay out as each shard's own crack-edge rim takes over
-      if (crackSvgRef.current && elapsedMs >= fallStartTime) {
-        const fadeP = clamp((elapsedMs - fallStartTime) / 220, 0, 1);
-        crackSvgRef.current.style.opacity = `${round1(1 - fadeP)}`;
+        if (crackSvgRef.current && elapsedMs >= fallStartTime) {
+          const fadeP = clamp((elapsedMs - fallStartTime) / 210, 0, 1);
+          crackSvgRef.current.style.opacity = `${round1(1 - fadeP)}`;
+          if (fadeP >= 1) {
+            crackSvgRef.current.style.display = "none";
+          }
+        }
       }
 
       // Phase 2 (~1.2s+wave): Crater opens at center and expands ring-by-ring outward
@@ -647,17 +776,22 @@ function GlassShatterOverlay({
 
         const fallElapsed = elapsedMs - fallStartTime;
         for (let i = 0; i < shards.length; i++) {
-          const shardEl = shardRefs.current[i];
           const phys = shardPhysics[i];
-          if (!shardEl || !phys) continue;
+          const shardEl = shardRefs.current[i];
+          if (!shardEl || !phys || phys.done) continue;
 
           const localElapsed = fallElapsed - phys.waveDelayMs;
           if (localElapsed <= 0) {
-            // Outer rings remain locked firmly while inner ring craters outward
             continue;
           }
 
           const p = clamp(localElapsed / phys.durationMs, 0, 1);
+          if (p >= 1) {
+            phys.done = true;
+            shardEl.style.display = "none";
+            continue;
+          }
+
           const grav = p * p;
           const lin = easeOutCubic(p);
 
@@ -668,16 +802,23 @@ function GlassShatterOverlay({
           const opacity = p < 0.72 ? 1 : round1(1 - (p - 0.72) / 0.28);
 
           shardEl.style.transform = `perspective(1050px) translate3d(${x}px, ${y}px, ${z}px) rotate3d(${phys.rx}, ${phys.ry}, ${phys.rz}, ${deg}deg)`;
-          shardEl.style.opacity = `${opacity}`;
+          if (opacity !== phys.lastOpacity) {
+            phys.lastOpacity = opacity;
+            shardEl.style.opacity = `${opacity}`;
+          }
 
-          // Mirror catch-light sweep peaks as the shard pitches obliquely through light
           const sheenEl = sheenRefs.current[i];
           if (sheenEl) {
             const distFromPeak = Math.abs(p - phys.glarePeakAt);
             const glintBand = Math.max(0, 1 - distFromPeak / 0.24);
-            const glare =
-              0.12 + phys.glarePeakIntensity * glintBand * glintBand;
-            sheenEl.style.opacity = `${round1(glare * opacity)}`;
+            const glare = round1(
+              (0.12 + phys.glarePeakIntensity * glintBand * glintBand) *
+                opacity,
+            );
+            if (glare !== phys.lastGlare) {
+              phys.lastGlare = glare;
+              sheenEl.style.opacity = `${glare}`;
+            }
           }
         }
       }
@@ -702,9 +843,6 @@ function GlassShatterOverlay({
   const edgeHighlight = shatter.isLightMode
     ? "rgba(8, 9, 11, 0.58)"
     : "rgba(255, 255, 255, 0.9)";
-  const edgeInnerFrost = shatter.isLightMode
-    ? "rgba(255, 255, 255, 0.85)"
-    : "rgba(215, 228, 255, 0.34)";
 
   return (
     <div
@@ -718,7 +856,7 @@ function GlassShatterOverlay({
         className="pointer-events-none fixed inset-0 z-[2]"
       />
 
-      {/* Pre-warmed 4-ring spiderweb glass shards */}
+      {/* Tight-cropped spiderweb glass shards */}
       <div
         ref={shardLayerRef}
         className="pointer-events-none fixed inset-0 z-[1]"
@@ -731,16 +869,28 @@ function GlassShatterOverlay({
               shardRefs.current[index] = el;
             }}
             data-testid="glass-shard"
-            className="pointer-events-none fixed inset-0"
+            className="pointer-events-none fixed overflow-hidden"
             style={{
+              left: `${shard.bounds.minX}px`,
+              top: `${shard.bounds.minY}px`,
+              width: `${shard.bounds.width}px`,
+              height: `${shard.bounds.height}px`,
               clipPath: shard.clipPath,
               WebkitClipPath: shard.clipPath,
-              transformOrigin: `${shard.centroid.x}px ${shard.centroid.y}px`,
+              transformOrigin: `${shard.localOrigin.x}px ${shard.localOrigin.y}px`,
+              contain: "layout style paint",
               willChange: "transform, opacity",
             }}
           >
-            {/* Pruned frozen view layer */}
-            <div className="pointer-events-none h-full w-full" />
+            {/* Pruned frozen view shifted cleanly into tight bounding box */}
+            <div
+              className="pointer-events-none absolute top-0 left-0"
+              style={{
+                width: `${viewport.width}px`,
+                height: `${viewport.height}px`,
+                transform: `translate3d(${-shard.bounds.minX}px, ${-shard.bounds.minY}px, 0)`,
+              }}
+            />
 
             {/* Mirror specular glare plane that flashes silver-white as shard tilts in 3D */}
             <div
@@ -755,24 +905,17 @@ function GlassShatterOverlay({
               }}
             />
 
-            {/* Cut-glass 3D bevel edge highlight */}
+            {/* Cut-glass bevel edge highlight scoped tightly to shard box */}
             <svg
-              viewBox={`0 0 ${viewport.width} ${viewport.height}`}
+              viewBox={`0 0 ${shard.bounds.width} ${shard.bounds.height}`}
               preserveAspectRatio="none"
               className="pointer-events-none absolute inset-0 h-full w-full"
             >
               <polygon
                 points={shard.svgPoints}
                 fill="none"
-                stroke={edgeInnerFrost}
-                strokeWidth="5.5"
-                strokeLinejoin="round"
-              />
-              <polygon
-                points={shard.svgPoints}
-                fill="none"
                 stroke={edgeHighlight}
-                strokeWidth="2.8"
+                strokeWidth="3"
                 strokeLinejoin="round"
               />
             </svg>
@@ -810,18 +953,17 @@ function GlassShatterOverlay({
               key={crack.id}
               d={crack.d}
               fill="none"
-              stroke="rgba(255, 255, 255, 0.96)"
+              stroke={
+                shatter.isLightMode
+                  ? "rgba(255, 255, 255, 0.98)"
+                  : "rgba(255, 255, 255, 0.95)"
+              }
               strokeWidth={crack.strokeWidth}
               strokeLinecap="round"
               strokeLinejoin="round"
               strokeDasharray={crack.length}
               strokeDashoffset={crack.length}
-              style={{
-                opacity: crack.opacity,
-                filter: shatter.isLightMode
-                  ? "drop-shadow(0 0 1.5px rgba(8, 9, 11, 0.72))"
-                  : "drop-shadow(0 0 2px rgba(255, 255, 255, 0.55))",
-              }}
+              style={{ opacity: crack.opacity }}
             />
           ))}
         </g>
