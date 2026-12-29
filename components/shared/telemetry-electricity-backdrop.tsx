@@ -59,6 +59,7 @@ export function TelemetryElectricityBackdrop() {
   return (
     <div
       ref={containerRef}
+      data-testid="telemetry-backdrop"
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden select-none"
     >
