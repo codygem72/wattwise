@@ -86,7 +86,18 @@ describe("GlassShatter WebGL & Geometry", () => {
     expect(mobileArea).toBeCloseTo(390 * 844, -2);
 
     expect(SHATTER_PRESETS.fast.duration).toBeLessThan(1400);
-    expect(DEFAULT_SHATTER_CONFIG.duration).toBe(2100);
+    expect(DEFAULT_SHATTER_CONFIG.totalDuration).toBe(3400);
+    expect(DEFAULT_SHATTER_CONFIG.crackDuration).toBe(250);
+    expect(DEFAULT_SHATTER_CONFIG.breakupStart).toBe(250);
+    expect(DEFAULT_SHATTER_CONFIG.releaseWindow).toBe(650);
+    expect(DEFAULT_SHATTER_CONFIG.slowMotionStrength).toBe(0.55);
+    expect(DEFAULT_SHATTER_CONFIG.gravityStrength).toBe(0.75);
+    expect(DEFAULT_SHATTER_CONFIG.forwardDepthStrength).toBe(1.2);
+    expect(DEFAULT_SHATTER_CONFIG.rotationStrength).toBe(0.7);
+    expect(DEFAULT_SHATTER_CONFIG.airResistance).toBe(0.12);
+    expect(DEFAULT_SHATTER_CONFIG.reflectionStrength).toBe(0.65);
+    expect(DEFAULT_SHATTER_CONFIG.fragmentCount).toBe(280);
+    expect(DEFAULT_SHATTER_CONFIG.edgeThickness).toBe(1.5);
   });
 
   it("triggers WebGL/2D shatter on INITIATE ACCESS & OPEN WORKSPACE, navigates behind shards, and cleans up on Back/Resize", () => {

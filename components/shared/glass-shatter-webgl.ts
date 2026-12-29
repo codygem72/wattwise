@@ -5,6 +5,8 @@ import type {
   SpiderwebFracture,
 } from "@/components/shared/glass-shatter-geometry";
 
+const BASE_GRAVITY_PX_S2 = 1780;
+
 const VERTEX_SHADER_SOURCE = `
   attribute vec3 a_pos;
   attribute vec3 a_normal;
@@ -36,47 +38,64 @@ const FRAGMENT_SHADER_SOURCE = `
   uniform vec3 u_cameraPos;
   uniform float u_alpha;
   uniform float u_reflectionStrength;
+  uniform float u_nearBlur;
 
   varying vec2 v_uv;
   varying vec3 v_normal;
   varying vec3 v_worldPos;
   varying float v_face;
 
+  vec4 sampleStudioTexture(vec2 uv, float blurAmount) {
+    vec4 center = texture2D(u_tex, uv);
+    if (blurAmount <= 0.01) {
+      return center;
+    }
+    vec2 d = vec2(0.0024 * blurAmount);
+    vec4 soft = center * 0.44
+      + texture2D(u_tex, clamp(uv + vec2(d.x, 0.0), 0.0, 1.0)) * 0.14
+      + texture2D(u_tex, clamp(uv - vec2(d.x, 0.0), 0.0, 1.0)) * 0.14
+      + texture2D(u_tex, clamp(uv + vec2(0.0, d.y), 0.0, 1.0)) * 0.14
+      + texture2D(u_tex, clamp(uv - vec2(0.0, d.y), 0.0, 1.0)) * 0.14;
+    return mix(center, soft, clamp(blurAmount, 0.0, 0.85));
+  }
+
   void main() {
-    vec4 tex = texture2D(u_tex, v_uv);
+    vec4 tex = sampleStudioTexture(v_uv, u_nearBlur);
     vec3 N = normalize(v_normal);
     vec3 V = normalize(u_cameraPos - v_worldPos);
 
-    vec3 L1 = normalize(vec3(0.36, 0.68, 0.72));
-    vec3 L2 = normalize(vec3(-0.55, -0.25, 0.76));
+    // Broad dark-studio soft white overhead light + cool secondary fill
+    vec3 L1 = normalize(vec3(0.32, 0.72, 0.74));
+    vec3 L2 = normalize(vec3(-0.56, -0.22, 0.78));
 
     float nDotL1 = max(dot(N, L1), 0.0);
     float nDotL2 = max(dot(N, L2), 0.0);
 
     vec3 H1 = normalize(L1 + V);
     vec3 H2 = normalize(L2 + V);
-    float specKey = pow(max(dot(N, H1), 0.0), 38.0);
-    float specRim = pow(max(dot(N, H2), 0.0), 22.0);
-    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.4);
+    float specBroad = pow(max(dot(N, H1), 0.0), 26.0);
+    float specSharp = pow(max(dot(N, H1), 0.0), 72.0);
+    float specRim = pow(max(dot(N, H2), 0.0), 20.0);
+    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.3);
 
-    float glint = (specKey * 0.92 + specRim * 0.42 + fresnel * 0.48) * u_reflectionStrength;
-    vec3 specularColor = vec3(0.95, 0.97, 1.0);
+    float glint = (specBroad * 0.72 + specSharp * 0.65 + specRim * 0.36 + fresnel * 0.52) * u_reflectionStrength;
+    vec3 studioSilver = vec3(0.92, 0.95, 0.99);
 
     vec3 outColor;
     float outAlpha = u_alpha;
 
     if (v_face < 0.5) {
-      // Front face: preserves original webpage colors crisply with restrained studio lighting
-      vec3 baseFront = tex.rgb * (0.93 + 0.09 * nDotL1 + 0.04 * nDotL2);
-      outColor = mix(baseFront, specularColor, clamp(glint * 0.85, 0.0, 0.9));
+      // Front face: preserves outgoing webpage colors cleanly while catching brief silver highlights
+      vec3 baseFront = tex.rgb * (0.93 + 0.08 * nDotL1 + 0.04 * nDotL2);
+      outColor = mix(baseFront, studioSilver, clamp(glint * 0.78, 0.0, 0.88));
     } else if (v_face < 1.5) {
-      // Reverse face: subtly darkened & silver-cooled reflective backside
-      vec3 baseBack = tex.rgb * 0.45 + vec3(0.07, 0.085, 0.105);
-      outColor = mix(baseBack, specularColor, clamp(glint * 0.95, 0.0, 0.92));
+      // Reverse face: subtly darkened cool-reflective backside
+      vec3 baseBack = tex.rgb * 0.44 + vec3(0.06, 0.075, 0.098);
+      outColor = mix(baseBack, studioSilver, clamp(glint * 0.92, 0.0, 0.9));
     } else {
-      // Extruded thickness side faces: cool translucent silver-gray glass edges
-      vec3 sideTint = vec3(0.56, 0.62, 0.70) + vec3(0.28, 0.31, 0.36) * nDotL1;
-      outColor = mix(sideTint, specularColor, clamp(specKey * 0.75 + fresnel * 0.7, 0.0, 0.95));
+      // Thin cut-glass edges: cool silver with subtle studio glint
+      vec3 edgeBase = vec3(0.56, 0.63, 0.72) + vec3(0.28, 0.31, 0.36) * nDotL1;
+      outColor = mix(edgeBase, studioSilver, clamp(specBroad * 0.75 + fresnel * 0.72, 0.0, 0.94));
       outAlpha = u_alpha * 0.92;
     }
 
@@ -103,6 +122,73 @@ function clamp(v: number, min: number, max: number): number {
 function easeOutCubic(t: number): number {
   const inv = 1 - clamp(t, 0, 1);
   return 1 - inv * inv * inv;
+}
+
+/**
+ * Computes a monotonic time-warp LUT mapping wall-clock ms -> integrated physical seconds:
+ * - 0..breakupStart: crisp 1.0x responsive impact & crack expansion
+ * - breakupStart..56% duration: smooth cosine dip into cinematic slow motion (suspended floating feel)
+ * - 56%..100% duration: smooth recovery ramp accelerating gravity cleanly off-screen
+ */
+interface TimeWarpLut {
+  maxMs: number;
+  stepMs: number;
+  cumulativeSec: Float32Array;
+}
+
+function buildTimeWarpLut(config: ShatterConfig): TimeWarpLut {
+  const maxMs = Math.max(1000, config.totalDuration * 1.25);
+  const steps = 160;
+  const stepMs = maxMs / steps;
+  const cumulativeSec = new Float32Array(steps + 1);
+
+  const slowDepth = clamp(config.slowMotionStrength, 0, 0.85) * 0.88;
+  const minSpeed = 1 - slowDepth; // ~0.51x at slowMotionStrength = 0.55
+  const slowEntryStart = Math.max(160, config.breakupStart * 0.9);
+  const slowPeakEnd = config.totalDuration * 0.56;
+  const recoveryEnd = config.totalDuration * 0.95;
+
+  const evalTimeScale = (ms: number): number => {
+    if (ms <= slowEntryStart) {
+      return 1.0;
+    }
+    if (ms < slowPeakEnd) {
+      const p = (ms - slowEntryStart) / Math.max(1, slowPeakEnd - slowEntryStart);
+      // Drop smoothly down to minSpeed and hover gently
+      const bell = Math.sin(Math.min(1, p * 1.35) * Math.PI * 0.5);
+      return 1.0 - (1.0 - minSpeed) * bell;
+    }
+    if (ms < recoveryEnd) {
+      const p = (ms - slowPeakEnd) / Math.max(1, recoveryEnd - slowPeakEnd);
+      const ease = 0.5 - 0.5 * Math.cos(Math.PI * p);
+      return minSpeed + (1.35 - minSpeed) * ease;
+    }
+    return 1.35;
+  };
+
+  let accum = 0;
+  cumulativeSec[0] = 0;
+  for (let i = 1; i <= steps; i++) {
+    const tMid = (i - 0.5) * stepMs;
+    accum += (evalTimeScale(tMid) * stepMs) / 1000;
+    cumulativeSec[i] = accum;
+  }
+
+  return { maxMs, stepMs, cumulativeSec };
+}
+
+function sampleWarpedSeconds(lut: TimeWarpLut, ms: number): number {
+  if (ms <= 0) return 0;
+  const clamped = Math.min(ms, lut.maxMs);
+  const idxFloat = clamped / lut.stepMs;
+  const idx = Math.min(
+    lut.cumulativeSec.length - 2,
+    Math.max(0, Math.floor(idxFloat)),
+  );
+  const frac = idxFloat - idx;
+  return (
+    lut.cumulativeSec[idx] * (1 - frac) + lut.cumulativeSec[idx + 1] * frac
+  );
 }
 
 function buildPerspectiveMatrix(
@@ -138,7 +224,6 @@ function writeModelMatrix(
   const cz = Math.cos(rz);
   const sz = Math.sin(rz);
 
-  // Rz * Ry * Rx in column-major order
   out[0] = cy * cz;
   out[1] = cy * sz;
   out[2] = -sy;
@@ -161,14 +246,16 @@ function writeModelMatrix(
 }
 
 /**
- * Analytic frame-rate-independent fragment transform & fade computation.
- * Uses momentum + parabolic gravity + rotational damping + size-biased lifetime.
+ * Evaluates a fragment's slow-motion dilated trajectory, curved momentum,
+ * subtle air drag, perspective exit bounds, and optical camera proximity.
  */
 function evaluateFragmentState(
   frag: ShatterFragment,
   elapsedMs: number,
+  lut: TimeWarpLut,
   config: ShatterConfig,
   camZ: number,
+  tanHalfFov: number,
   vh: number,
   vw: number,
 ): {
@@ -180,6 +267,7 @@ function evaluateFragmentState(
   ry: number;
   rz: number;
   alpha: number;
+  nearBlur: number;
 } {
   const [x0, y0, z0] = frag.initialPosition;
   if (elapsedMs <= frag.releaseTimeMs) {
@@ -188,15 +276,16 @@ function evaluateFragmentState(
       x: x0,
       y: y0,
       z: z0,
-      rx: 0,
-      ry: 0,
-      rz: 0,
+      rx: frag.initialRotation[0],
+      ry: frag.initialRotation[1],
+      rz: frag.initialRotation[2],
       alpha: 1,
+      nearBlur: 0,
     };
   }
 
-  const localMs = elapsedMs - frag.releaseTimeMs;
-  if (localMs >= frag.lifetimeMs) {
+  const localWallMs = elapsedMs - frag.releaseTimeMs;
+  if (localWallMs >= frag.lifetimeMs) {
     return {
       visible: false,
       x: x0,
@@ -206,30 +295,54 @@ function evaluateFragmentState(
       ry: 0,
       rz: 0,
       alpha: 0,
+      nearBlur: 0,
     };
   }
 
-  const t = localMs / 1000;
-  // Subtle lateral air drag slows horizontal burst slightly while gravity dominates fall
-  const drag = 1 - Math.min(0.32, t * 0.22);
-  const x = x0 + frag.velocity[0] * t * drag;
-  const y = y0 + frag.velocity[1] * t - 0.5 * config.gravity * t * t;
-  // Forward depth approach toward camera (+Z capped safely before near-clipping camera plane)
-  const rawZ = z0 + frag.velocity[2] * t * (1 - Math.min(0.35, t * 0.24));
-  const z = Math.min(camZ * 0.62, rawZ);
+  // Dilated physics elapsed seconds since this shard detached
+  const t = Math.max(
+    0,
+    sampleWarpedSeconds(lut, elapsedMs) -
+      sampleWarpedSeconds(lut, frag.releaseTimeMs),
+  );
 
-  const dampFactor = (1 - Math.exp(-frag.angularDamping * 1.6 * t)) / (frag.angularDamping * 1.6 || 1);
-  const rotTime = dampFactor * 0.65 + t * 0.35;
-  const rx = frag.angularVelocity[0] * rotTime;
-  const ry = frag.angularVelocity[1] * rotTime;
-  const rz = frag.angularVelocity[2] * rotTime;
+  const dragK = clamp(config.airResistance, 0, 0.45);
+  const lateralDecay = dragK > 0.001 ? (1 - Math.exp(-dragK * 2.2 * t)) / (dragK * 2.2) : t;
 
-  const lifeProgress = localMs / frag.lifetimeMs;
+  const x = x0 + frag.velocity[0] * lateralDecay;
+
+  // Gentle suspended start that builds apparent downward acceleration naturally as time passes
+  const gEffective = BASE_GRAVITY_PX_S2 * config.gravityStrength * frag.gravityScale;
+  const fallAccelerationBoost = 0.65 + 0.55 * clamp(t / 1.4, 0, 1);
+  const y =
+    y0 +
+    frag.velocity[1] * lateralDecay -
+    0.5 * gEffective * fallAccelerationBoost * t * t;
+
+  // Genuine 3D forward motion toward camera; capped safely ahead of near plane
+  const rawZ = z0 + frag.velocity[2] * lateralDecay;
+  const z = Math.min(camZ * 0.66, rawZ);
+
+  // Subtle rotational damping over flight time
+  const damp = frag.angularDamping;
+  const rotTime =
+    damp > 0.001 ? ((1 - Math.exp(-damp * 1.4 * t)) / (damp * 1.4)) * 0.7 + t * 0.3 : t;
+  const rx = frag.initialRotation[0] + frag.angularVelocity[0] * rotTime;
+  const ry = frag.initialRotation[1] + frag.angularVelocity[1] * rotTime;
+  const rz = frag.initialRotation[2] + frag.angularVelocity[2] * rotTime;
+
+  // Only fade subtly near the end of lifetime; primarily let shards fall naturally below viewport
+  const lifeProgress = localWallMs / frag.lifetimeMs;
   const alpha =
-    lifeProgress < 0.74 ? 1 : clamp(1 - (lifeProgress - 0.74) / 0.26, 0, 1);
+    lifeProgress < 0.88 ? 1 : clamp(1 - (lifeProgress - 0.88) / 0.12, 0, 1);
 
-  // Offscreen frustum cull once shard falls cleanly below viewport
-  if (y < -vh * 0.95 || Math.abs(x) > vw * 1.35) {
+  // Depth-aware bottom exit frustum check so shards clear completely before cleanup
+  const depthFromCam = Math.max(40, camZ - z);
+  const frustumHalfH = depthFromCam * tanHalfFov;
+  const frustumHalfW = frustumHalfH * (vw / Math.max(1, vh));
+  const margin = frag.boundingRadius + 36;
+
+  if (y < -frustumHalfH - margin || Math.abs(x) > frustumHalfW + margin) {
     return {
       visible: false,
       x,
@@ -239,8 +352,13 @@ function evaluateFragmentState(
       ry,
       rz,
       alpha: 0,
+      nearBlur: 0,
     };
   }
+
+  // Subtle near-camera soft lens blur ONLY when a hero shard approaches very close to viewer
+  const camProximity = clamp(z / camZ, 0, 1);
+  const nearBlur = camProximity > 0.36 ? clamp((camProximity - 0.36) / 0.3, 0, 0.85) : 0;
 
   return {
     visible: alpha > 0.01,
@@ -251,6 +369,7 @@ function evaluateFragmentState(
     ry,
     rz,
     alpha,
+    nearBlur,
   };
 }
 
@@ -272,8 +391,7 @@ function renderCrackOverlay(
     ctx.clearRect(0, 0, width, height);
   }
 
-  // Once all fragments are cleanly released and faded past crack hold window, skip crack drawing
-  const maxCrackLife = config.breakupDelay + config.releaseWindow + 120;
+  const maxCrackLife = config.breakupStart + config.releaseWindow + 240;
   if (elapsedMs >= maxCrackLife) return;
 
   const crackProgress = clamp(
@@ -287,10 +405,10 @@ function renderCrackOverlay(
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
 
-  // Phase 1 crisp micro-impact center flash/starburst (0-80ms -> settles cleanly)
-  if (elapsedMs < 240) {
-    const impactFade = 1 - clamp(elapsedMs / 240, 0, 1);
-    const r = 10 + easeOutCubic(clamp(elapsedMs / 90, 0, 1)) * 18;
+  // Phase 1 responsive micro-impact mark (0-100ms) settling smoothly as cracks branch out
+  if (elapsedMs < 260) {
+    const impactFade = 1 - clamp(elapsedMs / 260, 0, 1);
+    const r = 9 + easeOutCubic(clamp(elapsedMs / 100, 0, 1)) * 18;
     const grad = ctx.createRadialGradient(
       fracture.origin.x,
       fracture.origin.y,
@@ -302,14 +420,14 @@ function renderCrackOverlay(
     grad.addColorStop(
       0,
       isLightTheme
-        ? `rgba(255, 255, 255, ${0.85 * impactFade})`
-        : `rgba(248, 250, 252, ${0.9 * impactFade})`,
+        ? `rgba(255, 255, 255, ${0.86 * impactFade})`
+        : `rgba(248, 250, 252, ${0.92 * impactFade})`,
     );
     grad.addColorStop(
       0.45,
       isLightTheme
-        ? `rgba(100, 116, 139, ${0.35 * impactFade})`
-        : `rgba(203, 213, 225, ${0.35 * impactFade})`,
+        ? `rgba(100, 116, 139, ${0.34 * impactFade})`
+        : `rgba(203, 213, 225, ${0.34 * impactFade})`,
     );
     grad.addColorStop(1, "transparent");
     ctx.fillStyle = grad;
@@ -318,7 +436,6 @@ function renderCrackOverlay(
     ctx.fill();
   }
 
-  // Render cracks radiating outward up to `spreadRadius`, retiring smoothly as local shards detach
   for (const seg of fracture.cracks) {
     const minR = Math.min(seg.startDistRatio, seg.endDistRatio);
     const maxR = Math.max(seg.startDistRatio, seg.endDistRatio);
@@ -326,7 +443,7 @@ function renderCrackOverlay(
 
     let releaseFade = 1;
     if (elapsedMs >= seg.releaseTimeMs) {
-      releaseFade = 1 - clamp((elapsedMs - seg.releaseTimeMs) / 70, 0, 1);
+      releaseFade = 1 - clamp((elapsedMs - seg.releaseTimeMs) / 85, 0, 1);
       if (releaseFade <= 0.02) continue;
     }
 
@@ -339,15 +456,14 @@ function renderCrackOverlay(
     const ey = seg.y1 + (seg.y2 - seg.y1) * segT;
     const alpha = seg.opacity * releaseFade;
 
-    // Subtle adjacent dark depth shadow on primary cracks for physical glass thickness feel
     if (seg.hasDepthShadow) {
       ctx.strokeStyle = isLightTheme
         ? `rgba(15, 23, 42, ${alpha * 0.22})`
-        : `rgba(2, 4, 8, ${alpha * 0.55})`;
-      ctx.lineWidth = seg.width + 0.9;
+        : `rgba(2, 4, 8, ${alpha * 0.56})`;
+      ctx.lineWidth = seg.width + 0.85;
       ctx.beginPath();
-      ctx.moveTo(seg.x1 + 0.9, seg.y1 + 0.9);
-      ctx.lineTo(ex + 0.9, ey + 0.9);
+      ctx.moveTo(seg.x1 + 0.85, seg.y1 + 0.85);
+      ctx.lineTo(ex + 0.85, ey + 0.85);
       ctx.stroke();
     }
 
@@ -361,8 +477,8 @@ function renderCrackOverlay(
     ctx.stroke();
 
     if (isLightTheme) {
-      ctx.strokeStyle = `rgba(255, 255, 255, ${alpha * 0.58})`;
-      ctx.lineWidth = Math.max(0.4, seg.width * 0.55);
+      ctx.strokeStyle = `rgba(255, 255, 255, ${alpha * 0.56})`;
+      ctx.lineWidth = Math.max(0.4, seg.width * 0.52);
       ctx.beginPath();
       ctx.moveTo(seg.x1 - 0.5, seg.y1 - 0.5);
       ctx.lineTo(ex - 0.5, ey - 0.5);
@@ -397,14 +513,12 @@ function buildExtrudedGeometryBuffer(
   slices: FragmentDrawSlice[];
 } {
   const halfT = clamp(thicknessPx, 0.8, 4.0) * 0.5;
-  const floatsPerVertex = 9; // pos(3) + normal(3) + uv(2) + faceType(1)
+  const floatsPerVertex = 9;
 
-  // Count total vertices upfront so we allocate ONE Float32Array cleanly
   let totalVertices = 0;
   for (const frag of fracture.fragments) {
     const n = frag.vertices.length;
-    const triCount = n - 2;
-    totalVertices += triCount * 3 * 2 + n * 6;
+    totalVertices += (n - 2) * 3 * 2 + n * 6;
   }
 
   const data = new Float32Array(totalVertices * floatsPerVertex);
@@ -444,10 +558,8 @@ function buildExtrudedGeometryBuffer(
     const lx = (i: number) => frag.vertices[i].x - cx;
     const ly = (i: number) => cy - frag.vertices[i].y;
 
-    // 1. Front face (+Z, textured outgoing page, CCW in Y-up)
     for (let i = 1; i < n - 1; i++) {
-      const indices = [0, i, i + 1];
-      for (const idx of indices) {
+      for (const idx of [0, i, i + 1]) {
         pushVertex(
           lx(idx),
           ly(idx),
@@ -462,10 +574,8 @@ function buildExtrudedGeometryBuffer(
       }
     }
 
-    // 2. Back face (-Z, subtly darkened reflective reverse surface, reversed winding)
     for (let i = 1; i < n - 1; i++) {
-      const indices = [0, i + 1, i];
-      for (const idx of indices) {
+      for (const idx of [0, i + 1, i]) {
         pushVertex(
           lx(idx),
           ly(idx),
@@ -480,7 +590,6 @@ function buildExtrudedGeometryBuffer(
       }
     }
 
-    // 3. Extruded thickness side faces around perimeter
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
       const x1 = lx(i);
@@ -497,12 +606,10 @@ function buildExtrudedGeometryBuffer(
       const u2 = frag.uvs[j].x;
       const v2 = frag.uvs[j].y;
 
-      // Tri 1: p_front -> p_back -> q_front
       pushVertex(x1, y1, halfT, enx, eny, 0, u1, v1, 2);
       pushVertex(x1, y1, -halfT, enx, eny, 0, u1, v1, 2);
       pushVertex(x2, y2, halfT, enx, eny, 0, u2, v2, 2);
 
-      // Tri 2: q_front -> p_back -> q_back
       pushVertex(x2, y2, halfT, enx, eny, 0, u2, v2, 2);
       pushVertex(x1, y1, -halfT, enx, eny, 0, u1, v1, 2);
       pushVertex(x2, y2, -halfT, enx, eny, 0, u2, v2, 2);
@@ -524,8 +631,8 @@ function createCanvas2DFallbackRenderer(
   captured: CapturedViewportTexture,
   fracture: SpiderwebFracture,
   config: ShatterConfig,
+  lut: TimeWarpLut,
 ): ShatterRendererHandle {
-  // Reuse crackCanvas (full-viewport 2D canvas) as combined fallback surface
   webglCanvas.style.display = "none";
   const ctx = crackCanvas.getContext("2d");
   const vw = fracture.viewport.width;
@@ -536,12 +643,13 @@ function createCanvas2DFallbackRenderer(
   crackCanvas.height = Math.max(1, Math.round(vh * dpr));
 
   const fovRad = (42 * Math.PI) / 180;
-  const camZ = (vh * 0.5) / Math.tan(fovRad * 0.5);
+  const tanHalfFov = Math.tan(fovRad * 0.5);
+  const camZ = (vh * 0.5) / tanHalfFov;
 
   return {
     mode: "canvas2d",
     renderFrame(elapsedMs: number): boolean {
-      if (!ctx) return elapsedMs < config.duration;
+      if (!ctx) return elapsedMs < config.totalDuration;
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, vw, vh);
@@ -551,15 +659,17 @@ function createCanvas2DFallbackRenderer(
         const state = evaluateFragmentState(
           frag,
           elapsedMs,
+          lut,
           config,
           camZ,
+          tanHalfFov,
           vh,
           vw,
         );
         if (!state.visible) continue;
         anyVisible = true;
 
-        const scale = camZ / Math.max(60, camZ - state.z);
+        const scale = camZ / Math.max(40, camZ - state.z);
         const screenX = vw * 0.5 + state.x;
         const screenY = vh * 0.5 - state.y;
 
@@ -567,8 +677,8 @@ function createCanvas2DFallbackRenderer(
         ctx.globalAlpha = state.alpha;
         ctx.translate(screenX, screenY);
         ctx.scale(
-          scale * Math.max(0.28, Math.cos(state.ry)),
-          scale * Math.max(0.28, Math.cos(state.rx)),
+          scale * Math.max(0.24, Math.cos(state.ry)),
+          scale * Math.max(0.24, Math.cos(state.rx)),
         );
         ctx.rotate(-state.rz);
 
@@ -596,13 +706,12 @@ function createCanvas2DFallbackRenderer(
           ctx.fill();
         }
 
-        // Subtle studio highlight when angled
         const tiltAmount = Math.min(
           1,
           (Math.abs(Math.sin(state.rx)) + Math.abs(Math.sin(state.ry))) * 0.55,
         );
         if (tiltAmount > 0.08) {
-          ctx.fillStyle = `rgba(255, 255, 255, ${tiltAmount * 0.35 * config.reflectionStrength})`;
+          ctx.fillStyle = `rgba(255, 255, 255, ${tiltAmount * 0.34 * config.reflectionStrength})`;
           ctx.fill();
         }
         ctx.restore();
@@ -610,7 +719,7 @@ function createCanvas2DFallbackRenderer(
         ctx.strokeStyle = captured.isLightTheme
           ? "rgba(148, 163, 184, 0.72)"
           : "rgba(226, 232, 240, 0.58)";
-        ctx.lineWidth = Math.max(1, config.edgeThickness * 0.55);
+        ctx.lineWidth = Math.max(1, config.edgeThickness * 0.7);
         ctx.stroke();
         ctx.restore();
       }
@@ -635,8 +744,9 @@ function createCanvas2DFallbackRenderer(
 }
 
 /**
- * Creates a WebGL 3D extruded-glass prism renderer (with silver crack overlay)
- * and automatically falls back to a 2D clipped-polygon renderer if WebGL is unavailable.
+ * Creates a cinematic slow-motion WebGL 3D extruded-glass prism renderer
+ * (with cool silver cracks and near-camera soft focus) and falls back gracefully
+ * to a 2D clipped-polygon renderer if WebGL is unavailable.
  */
 export function createGlassShatterRenderer(
   webglCanvas: HTMLCanvasElement,
@@ -648,6 +758,7 @@ export function createGlassShatterRenderer(
   const vw = fracture.viewport.width;
   const vh = fracture.viewport.height;
   const dpr = captured.dpr;
+  const lut = buildTimeWarpLut(config);
 
   crackCanvas.width = Math.max(1, Math.round(vw * dpr));
   crackCanvas.height = Math.max(1, Math.round(vh * dpr));
@@ -673,6 +784,7 @@ export function createGlassShatterRenderer(
       captured,
       fracture,
       config,
+      lut,
     );
   }
 
@@ -693,6 +805,7 @@ export function createGlassShatterRenderer(
       captured,
       fracture,
       config,
+      lut,
     );
   }
 
@@ -709,12 +822,12 @@ export function createGlassShatterRenderer(
       captured,
       fracture,
       config,
+      lut,
     );
   }
 
   gl.useProgram(program);
 
-  // Upload webpage capture once as a crisp non-power-of-two texture
   const texture = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, texture);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1);
@@ -731,7 +844,6 @@ export function createGlassShatterRenderer(
     captured.canvas,
   );
 
-  // Pack all extruded 3D shard meshes into ONE GPU VBO
   const { bufferData, slices } = buildExtrudedGeometryBuffer(
     fracture,
     config.edgeThickness,
@@ -768,11 +880,13 @@ export function createGlassShatterRenderer(
   const uCameraPos = gl.getUniformLocation(program, "u_cameraPos");
   const uAlpha = gl.getUniformLocation(program, "u_alpha");
   const uReflection = gl.getUniformLocation(program, "u_reflectionStrength");
+  const uNearBlur = gl.getUniformLocation(program, "u_nearBlur");
   const uTex = gl.getUniformLocation(program, "u_tex");
 
   const fovRad = (42 * Math.PI) / 180;
+  const tanHalfFov = Math.tan(fovRad * 0.5);
   const aspect = vw / Math.max(1, vh);
-  const camZ = (vh * 0.5) / Math.tan(fovRad * 0.5);
+  const camZ = (vh * 0.5) / tanHalfFov;
 
   const projMatrix = new Float32Array(16);
   const modelMatrix = new Float32Array(16);
@@ -782,6 +896,7 @@ export function createGlassShatterRenderer(
   gl.uniformMatrix4fv(uProj, false, projMatrix);
   gl.uniform3f(uCameraPos, 0, 0, 0);
   gl.uniform1f(uReflection, config.reflectionStrength);
+  gl.uniform1f(uNearBlur, 0);
   gl.uniform1i(uTex, 0);
 
   gl.enable(gl.DEPTH_TEST);
@@ -805,15 +920,16 @@ export function createGlassShatterRenderer(
         const state = evaluateFragmentState(
           slice.fragment,
           elapsedMs,
+          lut,
           config,
           camZ,
+          tanHalfFov,
           vh,
           vw,
         );
         if (!state.visible) continue;
         anyVisible = true;
 
-        // Translate camera-relative depth so rest position `z = 0` matches `camZ` distance
         writeModelMatrix(
           modelMatrix,
           state.x,
@@ -826,6 +942,7 @@ export function createGlassShatterRenderer(
 
         gl.uniformMatrix4fv(uModel, false, modelMatrix);
         gl.uniform1f(uAlpha, state.alpha);
+        gl.uniform1f(uNearBlur, state.nearBlur);
         gl.drawArrays(gl.TRIANGLES, slice.startVertex, slice.vertexCount);
       }
 

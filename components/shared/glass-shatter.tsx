@@ -52,7 +52,7 @@ export interface ShatterTransitionOptions {
   intensity?: number;
   /** Override total transition duration in ms */
   duration?: number;
-  /** Select 'cinematic' (~2100ms) or 'fast' (~1150ms) preset */
+  /** Select 'cinematic' (~3400ms slow-motion) or 'fast' (~1150ms) preset */
   preset?: ShatterPreset;
   /** Fine-grained fracture & physics configuration overrides */
   config?: Partial<ShatterConfig>;
@@ -155,11 +155,15 @@ export function shatterTransition(
   const cfgOverrides: Partial<ShatterConfig> = {
     ...options.config,
     ...(options.preset ? { preset: options.preset } : {}),
-    ...(options.duration !== undefined ? { duration: options.duration } : {}),
+    ...(options.duration !== undefined
+      ? { duration: options.duration, totalDuration: options.duration }
+      : {}),
     ...(options.intensity !== undefined
       ? {
-          shatterStrength: options.intensity,
-          rotationIntensity: options.intensity,
+          shatterStrength:
+            DEFAULT_SHATTER_CONFIG.shatterStrength * options.intensity,
+          rotationStrength:
+            DEFAULT_SHATTER_CONFIG.rotationStrength * options.intensity,
         }
       : {}),
   };
@@ -254,8 +258,8 @@ export function shatterTransition(
 
     const rawDt = Math.max(0, now - lastNow);
     lastNow = now;
-    // Clamp frame delta during transition spike so early impact/cracks never skip
-    const dt = Math.min(rawDt, 40);
+    // Clamp frame delta during initial transition spike so impact & slow-mo breakup never skip
+    const dt = Math.min(rawDt, 45);
     elapsedMs += dt;
 
     if (!navigated && elapsedMs >= 36) {
@@ -266,7 +270,7 @@ export function shatterTransition(
     }
 
     const anyVisible = renderer.renderFrame(elapsedMs);
-    if (elapsedMs < resolvedConfig.duration && anyVisible) {
+    if (elapsedMs < resolvedConfig.totalDuration && anyVisible) {
       rafId = window.requestAnimationFrame(tick);
     } else {
       cleanup();
@@ -347,8 +351,8 @@ function GlassShatterOverlay({
 
       const rawDt = Math.max(0, now - lastNow);
       lastNow = now;
-      // Preserve initial crack expansion & center crater opening across router mount work
-      const dt = Math.min(rawDt, 40);
+      // Preserve initial crack expansion & center slow-mo breakup across router mount work
+      const dt = Math.min(rawDt, 45);
       elapsedMs += dt;
 
       if (!navigated && elapsedMs >= 36) {
@@ -359,7 +363,7 @@ function GlassShatterOverlay({
       }
 
       const anyVisible = renderer.renderFrame(elapsedMs);
-      if (elapsedMs < session.config.duration && anyVisible) {
+      if (elapsedMs < session.config.totalDuration && anyVisible) {
         rafId = window.requestAnimationFrame(tick);
       } else {
         finish();
@@ -465,12 +469,14 @@ export function GlassShatterProvider({
         ...options.config,
         ...(options.preset ? { preset: options.preset } : {}),
         ...(options.duration !== undefined
-          ? { duration: options.duration }
+          ? { duration: options.duration, totalDuration: options.duration }
           : {}),
         ...(options.intensity !== undefined
           ? {
-              shatterStrength: options.intensity,
-              rotationIntensity: options.intensity,
+              shatterStrength:
+                DEFAULT_SHATTER_CONFIG.shatterStrength * options.intensity,
+              rotationStrength:
+                DEFAULT_SHATTER_CONFIG.rotationStrength * options.intensity,
             }
           : {}),
       };
