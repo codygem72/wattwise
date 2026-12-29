@@ -7,6 +7,7 @@ import {
   SHATTER_CLEANUP_BUFFER_MS,
   SHATTER_CRACK_DURATION_MS,
   SHATTER_FALL_DURATION_MS,
+  SHATTER_WAVE_SPREAD_MS,
   generateGlassShards,
 } from "@/components/shared/glass-shatter";
 
@@ -50,6 +51,9 @@ describe("GlassShatter", () => {
     expect(geometry.shards.length).toBeGreaterThanOrEqual(30);
     expect(geometry.shards.length).toBeLessThanOrEqual(45);
     expect(geometry.cracks.length).toBeGreaterThanOrEqual(25);
+
+    const rings = new Set(geometry.shards.map((s) => s.ring));
+    expect(rings).toEqual(new Set([0, 1, 2, 3]));
 
     const hasTriangles = geometry.shards.some((s) => s.points.length === 3);
     expect(hasTriangles).toBe(true);
@@ -118,6 +122,7 @@ describe("GlassShatter", () => {
     act(() => {
       vi.advanceTimersByTime(
         SHATTER_CRACK_DURATION_MS +
+          SHATTER_WAVE_SPREAD_MS +
           SHATTER_FALL_DURATION_MS +
           SHATTER_CLEANUP_BUFFER_MS +
           250,
