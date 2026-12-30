@@ -16,6 +16,12 @@ export interface ShatterConfig {
   duration: number;
   /** Duration over which spiderweb cracks expand across the glass (ms) */
   crackDuration: number;
+  /** Time for the fracture front to propagate from click impact to the farthest viewport corner (ms) */
+  fracturePropagationDuration: number;
+  /** Duration for an individual crack segment to grow from 0% to 100% length (ms) */
+  localCrackGrowthDuration: number;
+  /** Delay after the crack front reaches a region before its glass fragments detach (ms) */
+  shatterReleaseDelay: number;
   /** Delay after click before center splinters start detaching (ms) */
   breakupStart: number;
   /** Alias for breakupStart */
@@ -63,10 +69,13 @@ export const SHATTER_PRESETS: Record<ShatterPreset, Partial<ShatterConfig>> = {
     preset: "cinematic",
     totalDuration: 4600,
     duration: 4600,
-    crackDuration: 450,
-    breakupStart: 700,
-    breakupDelay: 700,
-    releaseWindow: 1500,
+    crackDuration: 1000,
+    fracturePropagationDuration: 1000,
+    localCrackGrowthDuration: 180,
+    shatterReleaseDelay: 80,
+    breakupStart: 250,
+    breakupDelay: 250,
+    releaseWindow: 1200,
     slowMotionStrength: 0.55,
     shatterSpeed: 0.35,
     fallSpeed: 1.0,
@@ -83,9 +92,12 @@ export const SHATTER_PRESETS: Record<ShatterPreset, Partial<ShatterConfig>> = {
     preset: "fast",
     totalDuration: 1150,
     duration: 1150,
-    crackDuration: 130,
-    breakupStart: 140,
-    breakupDelay: 140,
+    crackDuration: 260,
+    fracturePropagationDuration: 260,
+    localCrackGrowthDuration: 65,
+    shatterReleaseDelay: 30,
+    breakupStart: 95,
+    breakupDelay: 95,
     releaseWindow: 210,
     slowMotionStrength: 0.15,
     shatterSpeed: 1.0,
@@ -105,10 +117,13 @@ export const DEFAULT_SHATTER_CONFIG: ShatterConfig = {
   preset: "cinematic",
   totalDuration: 4600,
   duration: 4600,
-  crackDuration: 450,
-  breakupStart: 700,
-  breakupDelay: 700,
-  releaseWindow: 1500,
+  crackDuration: 1000,
+  fracturePropagationDuration: 1000,
+  localCrackGrowthDuration: 180,
+  shatterReleaseDelay: 80,
+  breakupStart: 250,
+  breakupDelay: 250,
+  releaseWindow: 1200,
   slowMotionStrength: 0.55,
   shatterSpeed: 0.35,
   fallSpeed: 1.0,
@@ -212,6 +227,8 @@ export interface CrackSegment {
   y2: number;
   startDistRatio: number;
   endDistRatio: number;
+  startTimeMs: number;
+  growthDurationMs: number;
   width: number;
   opacity: number;
   isStructural: boolean;
@@ -501,6 +518,8 @@ export function generateSpiderwebFracture(
             1,
           ),
           endDistRatio: clamp(Math.hypot(m.x - ox, m.y - oy) / maxDist, 0, 1),
+          startTimeMs: 0,
+          growthDurationMs: config.localCrackGrowthDuration,
           width: clamp(1.3 - band * 0.14, 0.52, 1.45),
           opacity: clamp(0.92 - band * 0.08, 0.42, 0.94),
           isStructural: true,
@@ -536,6 +555,8 @@ export function generateSpiderwebFracture(
             0,
             1,
           ),
+          startTimeMs: 0,
+          growthDurationMs: config.localCrackGrowthDuration,
           width: clamp(1.25 - band * 0.13, 0.48, 1.4),
           opacity: clamp(0.88 - band * 0.08, 0.4, 0.9),
           isStructural: true,
@@ -572,6 +593,8 @@ export function generateSpiderwebFracture(
             0,
             1,
           ),
+          startTimeMs: 0,
+          growthDurationMs: config.localCrackGrowthDuration,
           width: clamp(1.2 - band * 0.12, 0.48, 1.35),
           opacity: clamp(0.85 - band * 0.08, 0.4, 0.88),
           isStructural: true,
@@ -613,6 +636,8 @@ export function generateSpiderwebFracture(
         y2: curPt.y,
         startDistRatio: rStart,
         endDistRatio: rEnd,
+        startTimeMs: 0,
+        growthDurationMs: config.localCrackGrowthDuration,
         width: clamp(1.7 - b * 0.18, 0.5, 1.75),
         opacity: clamp(0.96 - b * 0.09, 0.4, 0.96),
         isStructural: true,
@@ -638,6 +663,8 @@ export function generateSpiderwebFracture(
           y2: nextPt.y,
           startDistRatio: ringR1,
           endDistRatio: ringR2,
+          startTimeMs: 0,
+          growthDurationMs: config.localCrackGrowthDuration,
           width: clamp(1.42 - b * 0.17, 0.48, 1.48),
           opacity: clamp(0.9 - b * 0.1, 0.36, 0.92),
           isStructural: true,
@@ -766,13 +793,15 @@ export function generateSpiderwebFracture(
     const wy = (rand() > 0.5 ? 1 : -1) * spinBase * (0.4 + rand() * 0.85);
     const wz = (rand() > 0.5 ? 1 : -1) * spinBase * (0.22 + rand() * 0.55);
 
-    // Release sequence: center splinters first, mid wave next, heavy large shards linger attached longer
-    const heavyHoldDelay = isLarge ? 120 + rand() * 240 : 0;
-    const waveOffset =
-      Math.pow(distRatio, 0.86) * config.releaseWindow +
+    // Release each fragment only AFTER the advancing fracture front reaches its location
+    const arrivalTimeMs = distRatio * config.fracturePropagationDuration;
+    const heavyHoldDelay = isLarge ? 95 + rand() * 190 : 0;
+    const releaseTimeMs =
+      arrivalTimeMs +
+      config.localCrackGrowthDuration * 0.5 +
+      config.shatterReleaseDelay +
       heavyHoldDelay +
-      rand() * 95;
-    const releaseTimeMs = config.breakupStart + waveOffset;
+      rand() * 55;
 
     // Individual gravity multiplier & lifetime so small splinters fall out earlier and
     // larger glass fragments drift slower and cross the lower half last
@@ -849,6 +878,8 @@ export function generateSpiderwebFracture(
       y2: targetPt.y,
       startDistRatio: r1,
       endDistRatio: r2,
+      startTimeMs: 0,
+      growthDurationMs: config.localCrackGrowthDuration,
       width: clamp(0.95 - r1 * 0.45, 0.38, 1.05),
       opacity: clamp(0.76 - r1 * 0.32, 0.3, 0.8),
       isStructural: false,
@@ -857,12 +888,53 @@ export function generateSpiderwebFracture(
     });
   }
 
-  // Synchronize structural crack retirements with outward wave
+  // Orient every crack segment outward from the closer endpoint and assign
+  // distance-based propagation timing so the fracture wave visibly travels
+  // from the click point to every edge and corner.
   for (const crack of cracks) {
+    if (crack.endDistRatio < crack.startDistRatio) {
+      const tx = crack.x1;
+      const ty = crack.y1;
+      const tr = crack.startDistRatio;
+      crack.x1 = crack.x2;
+      crack.y1 = crack.y2;
+      crack.startDistRatio = crack.endDistRatio;
+      crack.x2 = tx;
+      crack.y2 = ty;
+      crack.endDistRatio = tr;
+    }
+
+    const span = Math.max(0, crack.endDistRatio - crack.startDistRatio);
+    const branchJitter = crack.isStructural
+      ? (span < 0.04 ? 24 : 0) + rand() * 28
+      : 35 + rand() * 55;
+
+    crack.startTimeMs = clamp(
+      crack.startDistRatio * config.fracturePropagationDuration + branchJitter,
+      0,
+      config.fracturePropagationDuration + 90,
+    );
+    crack.growthDurationMs = clamp(
+      config.localCrackGrowthDuration * (0.65 + span * 3.2),
+      config.localCrackGrowthDuration * 0.55,
+      config.localCrackGrowthDuration * 1.45,
+    );
+
     if (crack.isStructural) {
       const avgDist = (crack.startDistRatio + crack.endDistRatio) * 0.5;
-      crack.releaseTimeMs =
-        config.breakupStart + Math.pow(avgDist, 0.86) * config.releaseWindow;
+      const minRetire = crack.startTimeMs + crack.growthDurationMs + 35;
+      crack.releaseTimeMs = Math.max(
+        minRetire,
+        avgDist * config.fracturePropagationDuration +
+          config.localCrackGrowthDuration * 0.5 +
+          config.shatterReleaseDelay +
+          50,
+      );
+    } else {
+      crack.releaseTimeMs = Math.max(
+        crack.startTimeMs + crack.growthDurationMs + 25,
+        crack.releaseTimeMs,
+      );
     }
   }
 

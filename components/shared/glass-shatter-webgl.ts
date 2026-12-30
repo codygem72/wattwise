@@ -334,24 +334,21 @@ function renderCrackOverlay(
     ctx.clearRect(0, 0, width, height);
   }
 
-  const maxCrackLife = config.breakupStart + config.releaseWindow + 240;
+  const maxCrackLife =
+    config.fracturePropagationDuration +
+    config.localCrackGrowthDuration +
+    config.shatterReleaseDelay +
+    380;
   if (elapsedMs >= maxCrackLife) return;
-
-  const crackProgress = clamp(
-    elapsedMs / Math.max(40, config.crackDuration),
-    0,
-    1,
-  );
-  const spreadRadius = easeOutCubic(crackProgress);
 
   ctx.save();
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
 
-  // Phase 1 responsive micro-impact mark (0-100ms) settling smoothly as cracks branch out
-  if (elapsedMs < 260) {
-    const impactFade = 1 - clamp(elapsedMs / 260, 0, 1);
-    const r = 9 + easeOutCubic(clamp(elapsedMs / 100, 0, 1)) * 18;
+  // Immediate impact mark at exact click coordinates (0-80ms sharp burst, settling cleanly)
+  if (elapsedMs < 240) {
+    const impactFade = 1 - clamp(elapsedMs / 240, 0, 1);
+    const r = 8 + easeOutCubic(clamp(elapsedMs / 80, 0, 1)) * 18;
     const grad = ctx.createRadialGradient(
       fracture.origin.x,
       fracture.origin.y,
@@ -363,8 +360,8 @@ function renderCrackOverlay(
     grad.addColorStop(
       0,
       isLightTheme
-        ? `rgba(255, 255, 255, ${0.86 * impactFade})`
-        : `rgba(248, 250, 252, ${0.92 * impactFade})`,
+        ? `rgba(255, 255, 255, ${0.88 * impactFade})`
+        : `rgba(248, 250, 252, ${0.94 * impactFade})`,
     );
     grad.addColorStop(
       0.45,
@@ -380,18 +377,16 @@ function renderCrackOverlay(
   }
 
   for (const seg of fracture.cracks) {
-    const minR = Math.min(seg.startDistRatio, seg.endDistRatio);
-    const maxR = Math.max(seg.startDistRatio, seg.endDistRatio);
-    if (spreadRadius <= minR) continue;
+    if (elapsedMs <= seg.startTimeMs) continue;
 
     let releaseFade = 1;
     if (elapsedMs >= seg.releaseTimeMs) {
-      releaseFade = 1 - clamp((elapsedMs - seg.releaseTimeMs) / 85, 0, 1);
+      releaseFade = 1 - clamp((elapsedMs - seg.releaseTimeMs) / 90, 0, 1);
       if (releaseFade <= 0.02) continue;
     }
 
     const segT = clamp(
-      (spreadRadius - minR) / Math.max(0.02, maxR - minR),
+      (elapsedMs - seg.startTimeMs) / Math.max(20, seg.growthDurationMs),
       0,
       1,
     );
@@ -426,6 +421,16 @@ function renderCrackOverlay(
       ctx.moveTo(seg.x1 - 0.5, seg.y1 - 0.5);
       ctx.lineTo(ex - 0.5, ey - 0.5);
       ctx.stroke();
+    }
+
+    // Subtle advancing crack-tip glint while the crack is actively growing
+    if (segT > 0.05 && segT < 0.98 && seg.isStructural) {
+      ctx.fillStyle = isLightTheme
+        ? `rgba(255, 255, 255, ${0.72 * releaseFade})`
+        : `rgba(248, 250, 252, ${0.88 * releaseFade})`;
+      ctx.beginPath();
+      ctx.arc(ex, ey, Math.max(0.9, seg.width * 0.85), 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 
