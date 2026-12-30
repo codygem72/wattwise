@@ -91,6 +91,7 @@ describe("GlassShatter WebGL & Geometry", () => {
     expect(DEFAULT_SHATTER_CONFIG.fracturePropagationDuration).toBe(1000);
     expect(DEFAULT_SHATTER_CONFIG.localCrackGrowthDuration).toBe(180);
     expect(DEFAULT_SHATTER_CONFIG.shatterReleaseDelay).toBe(80);
+    expect(DEFAULT_SHATTER_CONFIG.suspensionDuration).toBe(280);
     expect(DEFAULT_SHATTER_CONFIG.slowMotionStrength).toBe(0.55);
     expect(DEFAULT_SHATTER_CONFIG.shatterSpeed).toBe(0.35);
     expect(DEFAULT_SHATTER_CONFIG.fallSpeed).toBe(1.0);
@@ -102,13 +103,21 @@ describe("GlassShatter WebGL & Geometry", () => {
     expect(DEFAULT_SHATTER_CONFIG.fragmentCount).toBe(280);
     expect(DEFAULT_SHATTER_CONFIG.edgeThickness).toBe(1.5);
 
-    // Every fragment only detaches after the fracture front reaches its location
+    // Every fragment only detaches after the fracture front reaches its location,
+    // and gravity waits until every fragment has separated + suspensionDuration
+    let maxFragRelease = 0;
     for (const frag of mobileFracture.fragments) {
       expect(frag.releaseTimeMs).toBeGreaterThanOrEqual(
         frag.distRatio * mobileCfg.fracturePropagationDuration +
           mobileCfg.shatterReleaseDelay,
       );
+      if (frag.releaseTimeMs > maxFragRelease) {
+        maxFragRelease = frag.releaseTimeMs;
+      }
     }
+    expect(mobileFracture.fallStartMs).toBeGreaterThanOrEqual(
+      maxFragRelease + mobileCfg.suspensionDuration - 0.01,
+    );
     // Every crack segment grows outward from its closer endpoint
     for (const seg of mobileFracture.cracks) {
       expect(seg.endDistRatio).toBeGreaterThanOrEqual(seg.startDistRatio);

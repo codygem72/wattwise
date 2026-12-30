@@ -185,6 +185,7 @@ function writeModelMatrix(
 function evaluateFragmentState(
   frag: ShatterFragment,
   elapsedMs: number,
+  fallStartMs: number,
   config: ShatterConfig,
   camZ: number,
   tanHalfFov: number,
@@ -231,14 +232,16 @@ function evaluateFragmentState(
     };
   }
 
-  // Separate shatter/separation clock from independent gravity/falling clock:
-  // - shatterSpeed (0.35) slows down outward breakup, forward float, and initial 3D rotation
-  // - fallSpeed (1.0) preserves original gravity, downward velocity, and falling acceleration
+  // Phase 2 (elapsedMs <= fallStartMs): slow-motion outward separation with ZERO gravity
+  // Phase 3 (elapsedMs > fallStartMs): activate original gravity & falling speed
   const tRaw = localWallMs / 1000;
   const shatterScale = clamp(config.shatterSpeed, 0.1, 2.0);
   const fallScale = clamp(config.fallSpeed, 0.1, 2.5);
   const tShatter = tRaw * shatterScale;
-  const tFall = tRaw * fallScale;
+  const tFall =
+    elapsedMs > fallStartMs
+      ? ((elapsedMs - fallStartMs) / 1000) * fallScale
+      : 0;
 
   const dragK = clamp(config.airResistance, 0, 0.45);
   const shatterDecay =
@@ -248,7 +251,7 @@ function evaluateFragmentState(
 
   const x = x0 + frag.velocity[0] * shatterDecay;
 
-  // Original gravity & falling acceleration (not multiplied by shatterSpeed)
+  // Original gravity & falling acceleration (0 during Phase 2 suspension, active in Phase 3)
   const gEffective = BASE_GRAVITY_PX_S2 * config.gravityStrength * frag.gravityScale;
   const fallAccelerationBoost = 0.65 + 0.55 * clamp(tFall / 1.4, 0, 1);
   const y =
@@ -260,8 +263,11 @@ function evaluateFragmentState(
   const rawZ = z0 + frag.velocity[2] * shatterDecay;
   const z = Math.min(camZ * 0.66, rawZ);
 
-  // Slow initial 3D rotation during breakup, blending smoothly toward natural fall tumble
-  const rotBlend = 0.5 - 0.5 * Math.cos(Math.PI * clamp(tRaw / 1.5, 0, 1));
+  // Slow initial 3D rotation during Phase 2 breakup, blending smoothly toward natural fall tumble in Phase 3
+  const rotBlend =
+    elapsedMs > fallStartMs
+      ? 0.5 - 0.5 * Math.cos(Math.PI * clamp((elapsedMs - fallStartMs) / 900, 0, 1))
+      : 0;
   const effectiveRotTime =
     tRaw * (shatterScale + (fallScale - shatterScale) * rotBlend * 0.72);
   const damp = frag.angularDamping;
@@ -606,6 +612,7 @@ function createCanvas2DFallbackRenderer(
         const state = evaluateFragmentState(
           frag,
           elapsedMs,
+          fracture.fallStartMs,
           config,
           camZ,
           tanHalfFov,
@@ -862,6 +869,7 @@ export function createGlassShatterRenderer(
         const state = evaluateFragmentState(
           slice.fragment,
           elapsedMs,
+          fracture.fallStartMs,
           config,
           camZ,
           tanHalfFov,

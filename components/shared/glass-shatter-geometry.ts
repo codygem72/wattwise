@@ -22,6 +22,8 @@ export interface ShatterConfig {
   localCrackGrowthDuration: number;
   /** Delay after the crack front reaches a region before its glass fragments detach (ms) */
   shatterReleaseDelay: number;
+  /** Brief zero-gravity suspension hold after the entire pane has shattered before falling starts (ms) */
+  suspensionDuration: number;
   /** Delay after click before center splinters start detaching (ms) */
   breakupStart: number;
   /** Alias for breakupStart */
@@ -73,6 +75,7 @@ export const SHATTER_PRESETS: Record<ShatterPreset, Partial<ShatterConfig>> = {
     fracturePropagationDuration: 1000,
     localCrackGrowthDuration: 180,
     shatterReleaseDelay: 80,
+    suspensionDuration: 280,
     breakupStart: 250,
     breakupDelay: 250,
     releaseWindow: 1200,
@@ -96,6 +99,7 @@ export const SHATTER_PRESETS: Record<ShatterPreset, Partial<ShatterConfig>> = {
     fracturePropagationDuration: 260,
     localCrackGrowthDuration: 65,
     shatterReleaseDelay: 30,
+    suspensionDuration: 80,
     breakupStart: 95,
     breakupDelay: 95,
     releaseWindow: 210,
@@ -121,6 +125,7 @@ export const DEFAULT_SHATTER_CONFIG: ShatterConfig = {
   fracturePropagationDuration: 1000,
   localCrackGrowthDuration: 180,
   shatterReleaseDelay: 80,
+  suspensionDuration: 280,
   breakupStart: 250,
   breakupDelay: 250,
   releaseWindow: 1200,
@@ -244,6 +249,8 @@ export interface SpiderwebFracture {
   seed: number;
   maxDist: number;
   centralSplinterCount: number;
+  /** Global timestamp (ms) when all fragments have shattered + held briefly, and gravity activates */
+  fallStartMs: number;
 }
 
 export function createPrng(seed: number): () => number {
@@ -938,6 +945,26 @@ export function generateSpiderwebFracture(
     }
   }
 
+  let maxReleaseTimeMs = 0;
+  for (const frag of fragments) {
+    if (frag.releaseTimeMs > maxReleaseTimeMs) {
+      maxReleaseTimeMs = frag.releaseTimeMs;
+    }
+  }
+  const fallStartMs = maxReleaseTimeMs + config.suspensionDuration;
+
+  // Ensure no fragment expires or fades out during Phase 2 suspension before gravity activates
+  for (const frag of fragments) {
+    const minVisibleUntilFall =
+      fallStartMs - frag.releaseTimeMs + (frag.mass < 0.72 ? 1600 : 2600);
+    const maxWindow = Math.max(900, config.totalDuration - frag.releaseTimeMs);
+    frag.lifetimeMs = clamp(
+      Math.max(frag.lifetimeMs, minVisibleUntilFall),
+      minVisibleUntilFall,
+      maxWindow,
+    );
+  }
+
   return {
     fragments,
     cracks,
@@ -946,5 +973,6 @@ export function generateSpiderwebFracture(
     seed,
     maxDist,
     centralSplinterCount,
+    fallStartMs,
   };
 }
