@@ -6,7 +6,7 @@ import type { TariffProfileWithSlabs } from "@/lib/tariffs/tariff-service";
 
 export interface EnergyRecommendation {
   id: string;
-  category: "data_informed" | "general";
+  category: "data_informed" | "survey_tailored" | "general";
   title: string;
   description: string;
   basis: string;

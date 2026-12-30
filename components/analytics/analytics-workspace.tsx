@@ -17,6 +17,11 @@ import {
   type ChartAnomalyInput,
 } from "@/components/analytics/consumption-charts";
 import { MetricCard } from "@/components/shared/metric-card";
+import {
+  SkeletonHandoff,
+  SkeletonHandoffSlot,
+  SkeletonShimmerBlock,
+} from "@/components/shared/skeleton-handoff";
 import { EmptyState, ErrorState } from "@/components/shared/state-views";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -221,123 +226,161 @@ export function AnalyticsWorkspace({
         />
       ) : null}
 
-      {/* Summary Metrics */}
-      <section
-        aria-label="Analytics summary metrics"
-        className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
-      >
-        <MetricCard
-          label="Total verified usage"
-          value={
-            summary.verifiedBillCount > 0
-              ? formatKwh(summary.totalKwh).replace(" kWh", "")
-              : "—"
-          }
-          unit="kWh"
-          caption={`${summary.verifiedBillCount} verified ${
-            summary.verifiedBillCount === 1 ? "bill" : "bills"
-          } (${summary.totalDays} days)`}
-          icon={<Zap className="h-4 w-4" aria-hidden="true" />}
-        />
-        <MetricCard
-          label="Weighted daily average"
-          value={
-            summary.weightedDailyAverageKwh !== null
-              ? String(summary.weightedDailyAverageKwh)
-              : "—"
-          }
-          unit="kWh/day"
-          caption="Normalized across billing period lengths"
-          icon={<Activity className="h-4 w-4" aria-hidden="true" />}
-        />
-        <MetricCard
-          label={`Total billed (${summary.activeCurrency ?? "N/A"})`}
-          value={
-            activeCurrencySummary
-              ? formatCurrency(
-                  activeCurrencySummary.totalAmount,
-                  activeCurrencySummary.currency,
-                )
-              : "—"
-          }
-          caption={
-            activeCurrencySummary
-              ? `Avg ${formatCurrency(activeCurrencySummary.averageAmount, activeCurrencySummary.currency)} across ${activeCurrencySummary.billCount} ${
-                  activeCurrencySummary.billCount === 1 ? "bill" : "bills"
-                }`
-              : "Explicit currency per bill"
-          }
-          icon={<Receipt className="h-4 w-4" aria-hidden="true" />}
-        />
-        <MetricCard
-          label="Period-over-period daily"
-          value={
-            comparison.hasComparison && comparison.dailyKwhChangePercent !== null
-              ? `${comparison.dailyKwhChangePercent > 0 ? "+" : ""}${comparison.dailyKwhChangePercent}%`
-              : comparison.hasComparison && comparison.dailyKwhDelta !== null
-                ? `${comparison.dailyKwhDelta > 0 ? "+" : ""}${comparison.dailyKwhDelta}`
-                : "—"
-          }
-          unit={
-            comparison.hasComparison && comparison.dailyKwhChangePercent === null
-              ? "kWh/day"
-              : undefined
-          }
-          caption={
-            comparison.hasComparison
-              ? "Latest vs prior verified period"
-              : "Needs 2+ verified bills"
-          }
-          icon={<Calendar className="h-4 w-4" aria-hidden="true" />}
-          badge={
-            comparison.hasComparison && comparison.dailyKwhDelta !== null ? (
-              <Badge
-                variant={
-                  comparison.dailyKwhDelta > 0
-                    ? "warning"
-                    : comparison.dailyKwhDelta < 0
-                      ? "success"
-                      : "neutral"
-                }
-              >
-                {comparison.dailyKwhDelta > 0 ? (
-                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                ) : comparison.dailyKwhDelta < 0 ? (
-                  <ArrowDownRight className="h-3.5 w-3.5" aria-hidden="true" />
-                ) : (
-                  <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
-                <span>
-                  {comparison.dailyKwhDelta > 0
-                    ? "Increase"
-                    : comparison.dailyKwhDelta < 0
-                      ? "Decrease"
-                      : "Unchanged"}
-                </span>
-              </Badge>
-            ) : undefined
-          }
-        />
-      </section>
+      <SkeletonHandoff ready={!loading} skipIfCached className="space-y-6">
+        {/* Summary Metrics */}
+        <section
+          aria-label="Analytics summary metrics"
+          className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+        >
+          <SkeletonHandoffSlot
+            kind="card"
+            index={0}
+            skeleton={<SkeletonShimmerBlock className="h-[116px] w-full rounded-xl" />}
+          >
+            <MetricCard
+              label="Total verified usage"
+              value={
+                summary.verifiedBillCount > 0
+                  ? formatKwh(summary.totalKwh).replace(" kWh", "")
+                  : "—"
+              }
+              unit="kWh"
+              caption={`${summary.verifiedBillCount} verified ${
+                summary.verifiedBillCount === 1 ? "bill" : "bills"
+              } (${summary.totalDays} days)`}
+              icon={<Zap className="h-4 w-4" aria-hidden="true" />}
+            />
+          </SkeletonHandoffSlot>
+          <SkeletonHandoffSlot
+            kind="card"
+            index={1}
+            skeleton={<SkeletonShimmerBlock className="h-[116px] w-full rounded-xl" />}
+          >
+            <MetricCard
+              label="Weighted daily average"
+              value={
+                summary.weightedDailyAverageKwh !== null
+                  ? String(summary.weightedDailyAverageKwh)
+                  : "—"
+              }
+              unit="kWh/day"
+              caption="Normalized across billing period lengths"
+              icon={<Activity className="h-4 w-4" aria-hidden="true" />}
+            />
+          </SkeletonHandoffSlot>
+          <SkeletonHandoffSlot
+            kind="card"
+            index={2}
+            skeleton={<SkeletonShimmerBlock className="h-[116px] w-full rounded-xl" />}
+          >
+            <MetricCard
+              label={`Total billed (${summary.activeCurrency ?? "N/A"})`}
+              value={
+                activeCurrencySummary
+                  ? formatCurrency(
+                      activeCurrencySummary.totalAmount,
+                      activeCurrencySummary.currency,
+                    )
+                  : "—"
+              }
+              caption={
+                activeCurrencySummary
+                  ? `Avg ${formatCurrency(activeCurrencySummary.averageAmount, activeCurrencySummary.currency)} across ${activeCurrencySummary.billCount} ${
+                      activeCurrencySummary.billCount === 1 ? "bill" : "bills"
+                    }`
+                  : "Explicit currency per bill"
+              }
+              icon={<Receipt className="h-4 w-4" aria-hidden="true" />}
+            />
+          </SkeletonHandoffSlot>
+          <SkeletonHandoffSlot
+            kind="card"
+            index={3}
+            skeleton={<SkeletonShimmerBlock className="h-[116px] w-full rounded-xl" />}
+          >
+            <MetricCard
+              label="Period-over-period daily"
+              value={
+                comparison.hasComparison && comparison.dailyKwhChangePercent !== null
+                  ? `${comparison.dailyKwhChangePercent > 0 ? "+" : ""}${comparison.dailyKwhChangePercent}%`
+                  : comparison.hasComparison && comparison.dailyKwhDelta !== null
+                    ? `${comparison.dailyKwhDelta > 0 ? "+" : ""}${comparison.dailyKwhDelta}`
+                    : "—"
+              }
+              unit={
+                comparison.hasComparison && comparison.dailyKwhChangePercent === null
+                  ? "kWh/day"
+                  : undefined
+              }
+              caption={
+                comparison.hasComparison
+                  ? "Latest vs prior verified period"
+                  : "Needs 2+ verified bills"
+              }
+              icon={<Calendar className="h-4 w-4" aria-hidden="true" />}
+              badge={
+                comparison.hasComparison && comparison.dailyKwhDelta !== null ? (
+                  <Badge
+                    variant={
+                      comparison.dailyKwhDelta > 0
+                        ? "warning"
+                        : comparison.dailyKwhDelta < 0
+                          ? "success"
+                          : "neutral"
+                    }
+                  >
+                    {comparison.dailyKwhDelta > 0 ? (
+                      <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : comparison.dailyKwhDelta < 0 ? (
+                      <ArrowDownRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    <span>
+                      {comparison.dailyKwhDelta > 0
+                        ? "Increase"
+                        : comparison.dailyKwhDelta < 0
+                          ? "Decrease"
+                          : "Unchanged"}
+                    </span>
+                  </Badge>
+                ) : undefined
+              }
+            />
+          </SkeletonHandoffSlot>
+        </section>
 
-      {/* Charts */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <ConsumptionTrendChart
-          series={series}
-          rangeLabel={rangeLabel}
-          anomalies={initialAnomalies}
-          loading={loading}
-          error={error}
-        />
-        <ExpenseTrendChart
-          series={series}
-          currency={summary.activeCurrency}
-          rangeLabel={rangeLabel}
-          anomalies={initialAnomalies}
-          loading={loading}
-          error={error}
-        />
-      </div>
+        {/* Charts */}
+        <div className="grid gap-6 lg:grid-cols-2">
+          <SkeletonHandoffSlot
+            kind="image"
+            index={0}
+            skeleton={<SkeletonShimmerBlock className="h-[340px] w-full rounded-xl" />}
+          >
+            <ConsumptionTrendChart
+              series={series}
+              rangeLabel={rangeLabel}
+              anomalies={initialAnomalies}
+              loading={loading}
+              error={error}
+            />
+          </SkeletonHandoffSlot>
+          <SkeletonHandoffSlot
+            kind="image"
+            index={1}
+            skeleton={<SkeletonShimmerBlock className="h-[340px] w-full rounded-xl" />}
+          >
+            <ExpenseTrendChart
+              series={series}
+              currency={summary.activeCurrency}
+              rangeLabel={rangeLabel}
+              anomalies={initialAnomalies}
+              loading={loading}
+              error={error}
+            />
+          </SkeletonHandoffSlot>
+        </div>
+      </SkeletonHandoff>
 
       {series.length === 0 ? (
         <EmptyState

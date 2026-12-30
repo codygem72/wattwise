@@ -14,11 +14,63 @@ export function SkeletonBlock({ className }: { className?: string }) {
   return (
     <div
       aria-hidden="true"
-      className={cn(
-        "animate-pulse rounded-lg bg-[var(--ww-surface-elevated)]",
-        className,
-      )}
+      className={cn("ww-skeleton-shimmer rounded-lg", className)}
     />
+  );
+}
+
+/**
+ * Full-workspace layout-matched skeleton for protected routes during navigation/SSR streaming.
+ */
+export function DashboardSkeletonLayout() {
+  return (
+    <div
+      className="space-y-6"
+      role="status"
+      aria-busy="true"
+      aria-label="Loading workspace"
+    >
+      {/* Top 4 metric cards */}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, idx) => (
+          <Card key={idx}>
+            <CardContent className="space-y-3 p-5">
+              <SkeletonBlock className="h-3 w-28" />
+              <SkeletonBlock className="h-7 w-24" />
+              <SkeletonBlock className="h-3 w-36" />
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      {/* 2 chart panels */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        {Array.from({ length: 2 }).map((_, idx) => (
+          <Card key={idx}>
+            <CardContent className="space-y-4 p-6">
+              <div className="flex items-center justify-between">
+                <SkeletonBlock className="h-4 w-44" />
+                <SkeletonBlock className="h-6 w-20 rounded-full" />
+              </div>
+              <SkeletonBlock className="h-56 w-full rounded-xl" />
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      {/* Recent bills table */}
+      <Card>
+        <CardContent className="space-y-3 p-6">
+          <SkeletonBlock className="h-4 w-40" />
+          {Array.from({ length: 4 }).map((_, idx) => (
+            <SkeletonBlock
+              key={idx}
+              className={idx === 3 ? "h-10 w-3/4" : "h-10 w-full"}
+            />
+          ))}
+        </CardContent>
+      </Card>
+    </div>
   );
 }
 

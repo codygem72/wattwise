@@ -1,4 +1,5 @@
-import { SwaggerExplorer } from "@/components/api-docs/swagger-explorer";
+import { ApiDocsShell } from "@/components/api-docs/api-docs-shell";
+import type { SwaggerExplorer } from "@/components/api-docs/swagger-explorer";
 import { getOpenApiSpecification } from "@/lib/api/openapi";
 import { getServerEnv } from "@/lib/env";
 
@@ -17,8 +18,8 @@ export default function ApiDocsPage() {
   >[0]["spec"];
 
   return (
-    <main className="min-h-screen bg-[var(--ww-bg)] text-[var(--ww-text)]">
-      <SwaggerExplorer spec={spec} />
+    <main>
+      <ApiDocsShell spec={spec} />
     </main>
   );
 }

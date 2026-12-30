@@ -366,7 +366,11 @@ export default async function DashboardPage() {
 
         <div className="grid gap-6 lg:grid-cols-2">
           <NotificationsPanel initialResult={notificationsResult} />
-          <RecommendationsPanel recommendations={recommendations} />
+          <RecommendationsPanel
+            recommendations={recommendations}
+            dailyAvgKwh={summary.weightedDailyAverageKwh}
+            surveyStorageScope={user.id}
+          />
         </div>
       </div>
     </AppShell>

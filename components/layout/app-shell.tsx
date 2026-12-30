@@ -3,27 +3,17 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  AlertTriangle,
-  BarChart3,
-  Bot,
-  FileText,
-  Home,
-  LayoutDashboard,
-  Menu,
-  Receipt,
-  Settings,
-  SlidersHorizontal,
-  TrendingUp,
-  X,
-  Zap,
-} from "lucide-react";
+import { Home } from "lucide-react";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { AUTH_REDIRECT_STATE_KEY } from "@/components/auth/clerk-auth-frame";
-import { ThemeToggle, useTheme } from "@/components/theme/theme-provider";
-import { Button } from "@/components/ui/button";
+import { FloatingMorphNav } from "@/components/shared/floating-morph-nav";
+import {
+  SkeletonHandoff,
+  SkeletonHandoffSlot,
+  SkeletonShimmerBlock,
+} from "@/components/shared/skeleton-handoff";
+import { ThemeToggle } from "@/components/theme/theme-provider";
 import { TextDecode } from "@/components/ui/motion";
-import PillNav from "@/components/ui/pill-nav";
 import type { NavItem } from "@/types";
 
 export const PRIMARY_NAV_ITEMS: readonly NavItem[] = [
@@ -38,29 +28,10 @@ export const PRIMARY_NAV_ITEMS: readonly NavItem[] = [
   { label: "Settings", href: "/settings", iconName: "settings" },
 ];
 
-function NavIcon({ name }: { name: NavItem["iconName"] }) {
-  const className = "h-4 w-4 shrink-0";
-  switch (name) {
-    case "layout-dashboard":
-      return <LayoutDashboard className={className} aria-hidden="true" />;
-    case "receipt":
-      return <Receipt className={className} aria-hidden="true" />;
-    case "bar-chart-3":
-      return <BarChart3 className={className} aria-hidden="true" />;
-    case "alert-triangle":
-      return <AlertTriangle className={className} aria-hidden="true" />;
-    case "bot":
-      return <Bot className={className} aria-hidden="true" />;
-    case "trending-up":
-      return <TrendingUp className={className} aria-hidden="true" />;
-    case "sliders-horizontal":
-      return <SlidersHorizontal className={className} aria-hidden="true" />;
-    case "file-text":
-      return <FileText className={className} aria-hidden="true" />;
-    case "settings":
-      return <Settings className={className} aria-hidden="true" />;
-  }
-}
+const SECONDARY_NAV_ITEMS = [
+  { label: "Main website", href: "/" },
+  { label: "API Docs", href: "/api-docs" },
+] as const;
 
 export interface AppShellProps {
   children: React.ReactNode;
@@ -72,8 +43,8 @@ export interface AppShellProps {
 }
 
 /**
- * Responsive application shell with desktop sidebar, mobile navigation drawer,
- * and keyboard-accessible focus/Escape handling.
+ * Responsive application shell with clean top utility header and the
+ * bottom-center floating morphing navigation pill.
  */
 export function AppShell({
   children,
@@ -84,12 +55,10 @@ export function AppShell({
   sessionLoading = false,
 }: AppShellProps) {
   const pathname = usePathname();
-  const { theme } = useTheme();
   const currentHref = activeHref ?? pathname ?? "/dashboard";
-  const [mobileNavOpen, setMobileNavOpen] = React.useState(false);
-  const toggleButtonRef = React.useRef<HTMLButtonElement>(null);
+  const [menuOpen, setMenuOpen] = React.useState(false);
 
-  const activeSidebarHref = React.useMemo(
+  const activeNavHref = React.useMemo(
     () =>
       PRIMARY_NAV_ITEMS.find(
         (item) =>
@@ -97,16 +66,6 @@ export function AppShell({
           (item.href !== "/" && currentHref.startsWith(`${item.href}/`)),
       )?.href,
     [currentHref],
-  );
-
-  const pillNavItems = React.useMemo(
-    () =>
-      PRIMARY_NAV_ITEMS.map((item) => ({
-        label: item.label,
-        href: item.href,
-        icon: <NavIcon name={item.iconName} />,
-      })),
-    [],
   );
 
   React.useEffect(() => {
@@ -117,43 +76,6 @@ export function AppShell({
     }
   }, []);
 
-  React.useEffect(() => {
-    if (!mobileNavOpen) return;
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setMobileNavOpen(false);
-        toggleButtonRef.current?.focus();
-      }
-    }
-
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [mobileNavOpen]);
-
-  const renderNavList = (onNavigate?: () => void) => (
-    <PillNav
-      ariaLabel="Primary navigation"
-      items={pillNavItems}
-      activeHref={activeSidebarHref}
-      linkComponent={Link}
-      onItemClick={() => onNavigate?.()}
-      theme={theme}
-      orientation="vertical"
-      size="md"
-      surface="none"
-      itemStyle="pill"
-      hoverEffect="fill"
-      indicator="pill"
-      highlightColor="#CDF22B"
-      highlightTextColor="#08090B"
-      collapse="never"
-      intro={false}
-    />
-  );
-
   return (
     <div className="min-h-screen overflow-x-clip text-[var(--foreground)]">
       <a
@@ -163,154 +85,95 @@ export function AppShell({
         Skip to main content
       </a>
 
-      <div className="relative z-10 flex min-h-screen">
-        {/* Desktop Sidebar */}
-        <aside className="hidden w-64 shrink-0 border-r border-[var(--border)] bg-[var(--ww-surface)] lg:flex lg:flex-col">
-          <div className="flex h-16 items-center gap-2.5 border-b border-[var(--border)] px-5">
-            <Link
-              href="/"
-              className="flex items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-            >
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border)] bg-[#08090B] text-[#CDF22B]">
-                <Zap className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <span className="text-base font-semibold tracking-tight text-[var(--ww-text)]">
-                WattWise
-              </span>
-            </Link>
-          </div>
-          <div className="ww-rubber-scroll flex-1 overflow-y-auto px-3 py-4">
-            {renderNavList()}
-          </div>
-          <div className="border-t border-[var(--border)] p-4">
-            <Link
-              href="/"
-              className="mb-3 flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-3 py-2 text-xs font-medium text-[var(--ww-text-muted)] transition-colors hover:bg-[var(--ww-surface-hover)] hover:text-[var(--ww-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-            >
-              <Home className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>Main website</span>
-            </Link>
-            {userEmail ? (
-              <div className="space-y-3">
-                <p
-                  className="truncate text-xs text-[var(--ww-text-muted)]"
-                  title={userEmail}
-                >
-                  Signed in as{" "}
-                  <span className="font-medium text-[var(--ww-text)]">
-                    {userEmail}
-                  </span>
-                </p>
-                <SignOutButton
-                  variant="secondary"
-                  size="sm"
-                  className="w-full justify-start"
-                />
-              </div>
-            ) : sessionLoading ? (
-              <p className="text-xs text-[var(--ww-text-muted)]">
-                Loading account...
-              </p>
-            ) : (
-              <div className="flex flex-col gap-2">
-                <Link
-                  href="/login"
-                  className="inline-flex h-8 items-center justify-center rounded-md bg-[var(--primary)] px-3 text-xs font-semibold text-[var(--primary-foreground)] hover:bg-[var(--ww-lime-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-                >
-                  Sign in
-                </Link>
-              </div>
-            )}
-          </div>
-        </aside>
-
-        {/* Main column */}
-        <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-[var(--border)] bg-[var(--ww-surface)]/95 px-4 backdrop-blur sm:px-6">
-            <div className="flex min-w-0 items-center gap-3">
-              <Button
-                ref={toggleButtonRef}
-                variant="ghost"
-                size="icon"
-                className="lg:hidden"
-                aria-label={
-                  mobileNavOpen ? "Close navigation menu" : "Open navigation menu"
-                }
-                aria-expanded={mobileNavOpen}
-                aria-controls="mobile-navigation"
-                onClick={() => setMobileNavOpen((open) => !open)}
+      <div
+        data-menu-backdrop-target=""
+        data-menu-open={menuOpen ? "true" : "false"}
+        className="relative z-10 flex min-h-screen origin-center flex-col"
+        style={{
+          transform: menuOpen ? "scale(0.975)" : "scale(1)",
+          filter: menuOpen ? "blur(1.75px)" : "blur(0px)",
+          opacity: menuOpen ? 0.92 : 1,
+          transition: menuOpen
+            ? "transform 520ms cubic-bezier(0.22, 1, 0.36, 1), filter 520ms cubic-bezier(0.22, 1, 0.36, 1), opacity 520ms ease"
+            : "transform 680ms cubic-bezier(0.22, 1, 0.36, 1), filter 680ms cubic-bezier(0.22, 1, 0.36, 1), opacity 680ms ease",
+        }}
+      >
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-[var(--border)] bg-[var(--ww-surface)]/95 px-4 backdrop-blur sm:px-6">
+          <div className="min-w-0">
+            <SkeletonHandoff ready={!sessionLoading} skipIfCached>
+              <SkeletonHandoffSlot
+                kind="heading"
+                skeleton={<SkeletonShimmerBlock className="h-6 w-40" />}
               >
-                {mobileNavOpen ? (
-                  <X className="h-5 w-5" aria-hidden="true" />
-                ) : (
-                  <Menu className="h-5 w-5" aria-hidden="true" />
-                )}
-              </Button>
-              <div className="min-w-0">
                 <h1 className="truncate text-lg font-semibold tracking-tight text-[var(--ww-text)] sm:text-xl">
                   <TextDecode text={pageTitle} />
                 </h1>
+              </SkeletonHandoffSlot>
+              <SkeletonHandoffSlot
+                kind="text"
+                skeleton={
+                  <SkeletonShimmerBlock className="mt-1 hidden h-3.5 w-64 sm:block" />
+                }
+              >
                 <p className="hidden truncate text-xs text-[var(--ww-text-muted)] sm:block">
                   {pageSubtitle}
                 </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <Link
-                href="/"
-                aria-label="Back to main website"
-                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-2.5 text-xs font-medium text-[var(--ww-text-muted)] transition-colors hover:bg-[var(--ww-surface-hover)] hover:text-[var(--ww-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+              </SkeletonHandoffSlot>
+            </SkeletonHandoff>
+          </div>
+
+          <div className="flex items-center gap-2 sm:gap-3">
+            {userEmail ? (
+              <span
+                className="hidden max-w-[200px] truncate text-xs font-medium text-[var(--ww-text-muted)] md:inline"
+                title={userEmail}
               >
-                <Home className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span className="hidden sm:inline">Main website</span>
-              </Link>
-              <ThemeToggle />
-              {userEmail ? (
-                <SignOutButton
-                  variant="outline"
-                  size="sm"
-                  className="lg:hidden"
-                />
-              ) : sessionLoading ? null : (
-                <Link
-                  href="/login"
-                  className="inline-flex h-8 items-center justify-center rounded-md border border-[var(--border)] px-3 text-xs font-medium text-[var(--ww-text)] hover:bg-[var(--ww-surface-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-                >
-                  Sign in
-                </Link>
-              )}
-            </div>
-          </header>
+                {userEmail}
+              </span>
+            ) : null}
 
-          {/* Mobile Navigation Drawer */}
-          {mobileNavOpen ? (
-            <div
-              id="mobile-navigation"
-              className="ww-drawer-enter ww-rubber-scroll max-h-[75vh] overflow-y-auto border-b border-[var(--border)] bg-[var(--ww-surface)] px-4 py-3 lg:hidden"
+            <Link
+              href="/"
+              aria-label="Back to main website"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-2.5 text-xs font-medium text-[var(--ww-text-muted)] transition-colors hover:bg-[var(--ww-surface-hover)] hover:text-[var(--ww-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             >
-              {renderNavList(() => setMobileNavOpen(false))}
-              <div className="mt-3 border-t border-[var(--border)] pt-3">
-                <Link
-                  href="/"
-                  onClick={() => setMobileNavOpen(false)}
-                  className="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--ww-surface-elevated)] px-3 py-2 text-xs font-medium text-[var(--ww-text-muted)] transition-colors hover:bg-[var(--ww-surface-hover)] hover:text-[var(--ww-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-                >
-                  <Home className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>Main website</span>
-                </Link>
-              </div>
-            </div>
-          ) : null}
+              <Home className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">Main website</span>
+            </Link>
 
-          <main
-            id="main-content"
-            tabIndex={-1}
-            className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 focus:outline-none sm:px-6 lg:px-8"
-          >
-            {children}
-          </main>
-        </div>
+            <ThemeToggle />
+
+            {userEmail ? (
+              <SignOutButton variant="outline" size="sm" />
+            ) : sessionLoading ? null : (
+              <Link
+                href="/login"
+                className="inline-flex h-8 items-center justify-center rounded-md border border-[var(--border)] px-3 text-xs font-medium text-[var(--ww-text)] hover:bg-[var(--ww-surface-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+              >
+                Sign in
+              </Link>
+            )}
+          </div>
+        </header>
+
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="mx-auto w-full max-w-7xl flex-1 px-4 pt-6 pb-28 focus:outline-none sm:px-6 lg:px-8"
+        >
+          {children}
+        </main>
       </div>
+
+      <FloatingMorphNav
+        items={PRIMARY_NAV_ITEMS}
+        secondaryItems={SECONDARY_NAV_ITEMS}
+        activeHref={activeNavHref}
+        brandHref="/"
+        brandLabel="WattWise"
+        panelId="dashboard-floating-nav"
+        onOpenChange={setMenuOpen}
+      />
     </div>
   );
 }

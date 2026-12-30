@@ -75,10 +75,9 @@ describe("AppShell", () => {
       name: /close navigation menu/i,
     });
     expect(closeButton).toHaveAttribute("aria-expanded", "true");
-    expect(document.getElementById("mobile-navigation")).toBeInTheDocument();
+    expect(document.getElementById("dashboard-floating-nav")).toBeInTheDocument();
 
     fireEvent.keyDown(document, { key: "Escape" });
-    expect(document.getElementById("mobile-navigation")).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /open navigation menu/i }),
     ).toHaveAttribute("aria-expanded", "false");

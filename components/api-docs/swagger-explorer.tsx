@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowLeft, BookOpen, Play, Shield, Terminal } from "lucide-react";
+import { ArrowLeft, BookOpen, Home, LayoutDashboard, Play, Shield, Terminal } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -139,7 +139,7 @@ export function SwaggerExplorer({ spec }: SwaggerExplorerProps) {
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-6xl space-y-6 px-4 pt-8 pb-28 sm:px-6 lg:px-8">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border)] pb-5">
         <div className="space-y-1">
           <div className="flex items-center gap-2.5">
@@ -155,6 +155,20 @@ export function SwaggerExplorer({ spec }: SwaggerExplorerProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/dashboard"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--primary)] px-3.5 text-xs font-semibold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--ww-lime-hover)]"
+          >
+            <LayoutDashboard className="h-3.5 w-3.5" aria-hidden="true" />
+            Back to Dashboard
+          </Link>
+          <Link
+            href="/"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 text-xs font-medium text-[var(--ww-text)] hover:bg-[var(--ww-surface-elevated)]"
+          >
+            <Home className="h-3.5 w-3.5" aria-hidden="true" />
+            Main website
+          </Link>
           <a
             href="/api/v1/openapi.json"
             target="_blank"
